@@ -28,6 +28,10 @@ impl Sidebar {
             state,
         }
     }
+
+    pub fn focused(&self) -> Option<&Project> {
+        self.projects.get(self.state.selected()?)
+    }
 }
 
 impl Component for Sidebar {
@@ -62,6 +66,7 @@ impl Component for Sidebar {
                 None
             }
             KeyCode::Char('l') => Some(Action::FocusTaskList),
+            KeyCode::Enter => Some(Action::OpenProject),
             _ => None,
         }
     }

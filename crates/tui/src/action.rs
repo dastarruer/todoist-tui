@@ -9,4 +9,5 @@ pub enum Action {
     AddTask,
     FocusSidebar,
     FocusTaskList,
+    OpenProject,
 }

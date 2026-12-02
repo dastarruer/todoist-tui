@@ -5,7 +5,7 @@ use ratatui::{
     style::{Color, Style, Stylize},
     widgets::{Block, List, ListItem, ListState},
 };
-use todoist_sdk::types::{Id, task::Task};
+use todoist_sdk::types::task::Task;
 
 use crate::{
     action::Action,
@@ -15,7 +15,7 @@ use crate::{
 #[derive(Debug, Clone, Default)]
 pub struct TaskList {
     pub focused: bool,
-    tasks: Vec<Task>,
+    pub tasks: Vec<Task>,
     state: ListState,
 }
 
@@ -27,20 +27,6 @@ impl TaskList {
             focused,
             tasks,
             state,
-        }
-    }
-
-    pub fn add_task(&mut self, task: Task) {
-        self.tasks.push(task);
-    }
-
-    pub fn remove_task(&mut self, id: &Id) {
-        self.tasks = self.tasks.iter().filter(|t| &t.id != id).cloned().collect();
-    }
-
-    pub fn update_task(&mut self, task: Task) {
-        if let Some(t) = self.tasks.iter_mut().find(|t| t.id == task.id) {
-            *t = task;
         }
     }
 

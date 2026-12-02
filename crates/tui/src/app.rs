@@ -40,6 +40,7 @@ pub struct App<'a> {
     pub focus: Focus,
     pub should_quit: bool,
     hints: KeybindHints,
+    tasks: Vec<Task>,
     inbox_id: Id,
     user: User,
     client: APIClient,
@@ -73,7 +74,7 @@ impl App<'_> {
 
         let mut hints = KeybindHints::new();
         let sidebar = Sidebar::new(projects);
-        let task_list = TaskList::new(tasks);
+        let task_list = TaskList::new(tasks.clone());
         let edit_hint = (Key(String::from("e")), ActionHint(String::from("edit")));
         if task_list.focused_task().is_some() {
             hints.push(vec![edit_hint]);
@@ -83,6 +84,7 @@ impl App<'_> {
             focus: Focus::TaskList,
             should_quit: false,
             hints,
+            tasks,
             inbox_id,
             user,
             client,
@@ -143,6 +145,18 @@ impl App<'_> {
                 self.hints = KeybindHints::new();
                 self.focus = Focus::TaskList;
             }
+            Some(Action::OpenProject) => {
+                let project = self
+                    .sidebar
+                    .focused()
+                    .expect("project should be highighted to open");
+                self.task_list.tasks = self
+                    .tasks
+                    .iter()
+                    .filter(|t| t.project_id == project.id)
+                    .cloned()
+                    .collect();
+            }
             Some(Action::Quit) => self.should_quit = true,
             None => {}
         }
@@ -170,7 +184,7 @@ impl App<'_> {
             .user_id(self.user.id.clone())
             .maybe_due(due)
             .build();
-        self.task_list.add_task(task.clone());
+        self.task_list.tasks.push(task.clone());
 
         let cmd = Command::<Box<dyn CommandArgs>>::new(Box::new(AddTask::from(task)));
         let resp = self.client.send(&[cmd]).await?;
@@ -203,12 +217,23 @@ impl App<'_> {
         log::debug!("add task resp: {resp:#?}");
 
         self.close_popup();
-        self.task_list.update_task(task);
+        self.update_tasklist(task);
         Ok(())
     }
 
+    fn update_tasklist(&mut self, task: Task) {
+        if let Some(t) = self.task_list.tasks.iter_mut().find(|t| t.id == task.id) {
+            *t = task;
+        }
+    }
+
     async fn complete_task(&mut self, task: Task) -> color_eyre::Result<()> {
-        self.task_list.remove_task(&task.id);
+        self.task_list.tasks = self
+            .tasks
+            .iter()
+            .filter(|t| t.id != task.id)
+            .cloned()
+            .collect();
         let cmd = Command::<Box<dyn CommandArgs>>::new(Box::new(CompleteTask::from(task)));
         let resp = self.client.send(&[cmd]).await?;
         log::debug!("add task resp: {resp:#?}");
