@@ -64,7 +64,9 @@ impl App<'_> {
             .user
             .ok_or_eyre("user not available on Todoist backend")?;
         let tasks = resp.items.unwrap_or_default();
-        let projects = resp.projects.unwrap_or_default();
+        let projects = resp
+            .projects
+            .expect("projects should contain at least an Inbox project");
         let inbox_id = projects
             .iter()
             .find(|p| p.inbox_project)
