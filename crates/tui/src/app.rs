@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use color_eyre::eyre::{OptionExt, bail};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{
@@ -11,7 +13,8 @@ use todoist_sdk::{
         task::{AddTask, CompleteTask, UpdateTask},
     },
     types::{
-        Id,
+        Color, Id,
+        project::Project,
         task::{DueDate, Task},
         user::User,
     },
@@ -27,6 +30,12 @@ use crate::{
         task_list::TaskList,
     },
 };
+
+// Since the today project is not provided by todoist, we have to create our own
+static TODAY_PROJECT: LazyLock<Project> =
+    LazyLock::new(|| Project::builder().name("Today").color(Color::Green).build());
+static TODAY_DATE: LazyLock<DueDate> =
+    LazyLock::new(|| DueDate::from_date(chrono::Local::now().date_naive()));
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -64,9 +73,11 @@ impl App<'_> {
             .user
             .ok_or_eyre("user not available on Todoist backend")?;
         let tasks = resp.items.unwrap_or_default();
-        let projects = resp
+        let mut projects = resp
             .projects
             .expect("projects should contain at least an Inbox project");
+        projects.insert(1, (*TODAY_PROJECT).clone()); // Put the today project after inbox but before the user-created ones
+
         let inbox_id = projects
             .iter()
             .find(|p| p.inbox_project)
@@ -152,12 +163,19 @@ impl App<'_> {
                     .sidebar
                     .focused()
                     .expect("project should be highighted to open");
-                self.task_list.tasks = self
-                    .tasks
-                    .iter()
-                    .filter(|t| t.project_id == project.id)
-                    .cloned()
-                    .collect();
+                self.task_list.tasks = if project == &*TODAY_PROJECT {
+                    self.tasks
+                        .iter()
+                        .filter(|t| t.due.as_ref() == Some(&*TODAY_DATE))
+                        .cloned()
+                        .collect()
+                } else {
+                    self.tasks
+                        .iter()
+                        .filter(|t| t.project_id == project.id)
+                        .cloned()
+                        .collect()
+                }
             }
             Some(Action::Quit) => self.should_quit = true,
             None => {}

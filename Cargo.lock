@@ -2974,6 +2974,7 @@ dependencies = [
 name = "todoist-tui"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "color-eyre",
  "crossterm",
  "flexi_logger",
