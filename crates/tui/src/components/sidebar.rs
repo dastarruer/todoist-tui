@@ -14,30 +14,46 @@ use crate::{
 #[derive(Debug)]
 pub struct Sidebar {
     pub focused: bool,
+    selected_index: usize,
     projects: Vec<Project>,
     state: ListState,
 }
 
 impl Sidebar {
     pub fn new(projects: Vec<Project>) -> Self {
-        let state = ListState::default().with_selected(Some(0));
+        let selected_index = 0;
+        let state = ListState::default().with_selected(Some(selected_index));
+
         let focused = false;
         Self {
             focused,
+            selected_index,
             projects,
             state,
         }
     }
 
+    pub const fn select_item(&mut self, index: usize) {
+        self.selected_index = index;
+    }
+
     pub fn focused(&self) -> Option<&Project> {
         self.projects.get(self.state.selected()?)
+    }
+
+    pub const fn focused_index(&self) -> Option<usize> {
+        self.state.selected()
     }
 }
 
 impl Component for Sidebar {
     fn draw(&self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) {
-        let project_items = self.projects.iter().map(|p| {
-            let style = Style::default().fg(to_tui_color(&p.color));
+        let project_items = self.projects.iter().enumerate().map(|(i, p)| {
+            let mut style = Style::default().fg(to_tui_color(&p.color));
+            if i == self.selected_index {
+                style = style.bg(Color::DarkGray);
+            }
+
             ListItem::new(p.name.clone()).style(style)
         });
 

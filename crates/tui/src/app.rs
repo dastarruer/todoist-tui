@@ -163,6 +163,7 @@ impl App<'_> {
                     .sidebar
                     .focused()
                     .expect("project should be highighted to open");
+
                 self.task_list.tasks = if project == &*TODAY_PROJECT {
                     self.tasks
                         .iter()
@@ -175,7 +176,13 @@ impl App<'_> {
                         .filter(|t| t.project_id == project.id)
                         .cloned()
                         .collect()
-                }
+                };
+
+                let index = self
+                    .sidebar
+                    .focused_index()
+                    .expect("project should be highlighted to open");
+                self.sidebar.select_item(index);
             }
             Some(Action::Quit) => self.should_quit = true,
             None => {}
