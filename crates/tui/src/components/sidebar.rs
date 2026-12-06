@@ -3,26 +3,56 @@ use ratatui::{
     style::{Color, Style},
     widgets::{Block, List, ListItem, ListState},
 };
-use todoist_sdk::types::Color as TodoistColor;
 use todoist_sdk::types::project::Project;
+use todoist_sdk::types::{Color as TodoistColor, Id};
 
 use crate::{
     action::Action,
+    app::TODAY_PROJECT,
     components::{Component, Focusable, ScrollableList},
 };
+
+#[derive(Debug)]
+pub enum SidebarProject {
+    Inbox(Project),
+    Today(Project),
+    UserProject(Project),
+}
+
+impl SidebarProject {
+    fn from_project(value: Project, inbox_project_id: &Id) -> Self {
+        if value.id == *inbox_project_id {
+            Self::Inbox(value)
+        } else if value.id == TODAY_PROJECT.id {
+            Self::Today(value)
+        } else {
+            Self::UserProject(value)
+        }
+    }
+
+    const fn project(&self) -> &Project {
+        match self {
+            Self::Inbox(p) | Self::Today(p) | Self::UserProject(p) => p,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct Sidebar {
     pub focused: bool,
     selected_index: usize,
-    projects: Vec<Project>,
+    projects: Vec<SidebarProject>,
     state: ListState,
 }
 
 impl Sidebar {
-    pub fn new(projects: Vec<Project>) -> Self {
+    pub fn new(projects: Vec<Project>, inbox_project_id: &Id) -> Self {
         let selected_index = 0;
         let state = ListState::default().with_selected(Some(selected_index));
+        let projects = projects
+            .into_iter()
+            .map(|p| SidebarProject::from_project(p, inbox_project_id))
+            .collect();
 
         let focused = false;
         Self {
@@ -38,7 +68,9 @@ impl Sidebar {
     }
 
     pub fn focused(&self) -> Option<&Project> {
-        self.projects.get(self.state.selected()?)
+        self.projects
+            .get(self.state.selected()?)
+            .map(SidebarProject::project)
     }
 
     pub const fn focused_index(&self) -> Option<usize> {
@@ -48,14 +80,21 @@ impl Sidebar {
 
 impl Component for Sidebar {
     fn draw(&self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) {
-        let project_items = self.projects.iter().enumerate().map(|(i, p)| {
-            let mut style = Style::default().fg(to_tui_color(&p.color));
+        let mut project_items = Vec::with_capacity(self.projects.len());
+        for (i, p) in self.projects.iter().enumerate() {
+            let mut style = Style::default().fg(to_tui_color(&p.project().color));
             if i == self.selected_index {
                 style = style.bg(Color::DarkGray);
             }
 
-            ListItem::new(p.name.clone()).style(style)
-        });
+            // Dictate the order that projects are displayed in
+            let project = ListItem::new(p.project().name.clone()).style(style);
+            match p {
+                SidebarProject::Inbox(_) => project_items.insert(0, project),
+                SidebarProject::Today(_) => project_items.insert(1, project),
+                SidebarProject::UserProject(_) => project_items.push(project),
+            }
+        }
 
         let highlight = if self.focused {
             Style::new().black().bg(Color::Yellow)

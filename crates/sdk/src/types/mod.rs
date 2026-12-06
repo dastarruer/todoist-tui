@@ -2,6 +2,8 @@ pub mod project;
 pub mod task;
 pub mod user;
 
+use std::ops::Deref;
+
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
 use uuid::Uuid;
@@ -59,6 +61,14 @@ impl From<String> for Id {
 impl From<&str> for Id {
     fn from(value: &str) -> Self {
         Self::from(String::from(value))
+    }
+}
+
+impl Deref for Id {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
     }
 }
 

@@ -11,7 +11,7 @@ use crate::types::{Color, Id};
 pub struct Project {
     /// The ID of the project.
     #[serde(default)]
-    #[builder(default)]
+    #[builder(into, default)]
     pub id: Id,
     /// The name of the project.
     #[builder(into)]

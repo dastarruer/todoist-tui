@@ -32,8 +32,13 @@ use crate::{
 };
 
 // Since the today project is not provided by todoist, we have to create our own
-static TODAY_PROJECT: LazyLock<Project> =
-    LazyLock::new(|| Project::builder().name("Today").color(Color::Green).build());
+pub static TODAY_PROJECT: LazyLock<Project> = LazyLock::new(|| {
+    Project::builder()
+        .name("Today")
+        .color(Color::Green)
+        .id("__today__") // makes checking for this project easier
+        .build()
+});
 static TODAY_DATE: LazyLock<DueDate> =
     LazyLock::new(|| DueDate::from_date(chrono::Local::now().date_naive()));
 
@@ -76,7 +81,7 @@ impl App<'_> {
         let mut projects = resp
             .projects
             .expect("projects should contain at least an Inbox project");
-        projects.insert(1, (*TODAY_PROJECT).clone()); // Put the today project after inbox but before the user-created ones
+        projects.push((*TODAY_PROJECT).clone());
 
         let inbox_id = projects
             .iter()
@@ -86,7 +91,7 @@ impl App<'_> {
             .clone();
 
         let mut hints = KeybindHints::new();
-        let sidebar = Sidebar::new(projects);
+        let sidebar = Sidebar::new(projects, &inbox_id);
         let task_list = TaskList::new(tasks.clone());
         let edit_hint = (Key(String::from("e")), ActionHint(String::from("edit")));
         if task_list.focused_task().is_some() {
