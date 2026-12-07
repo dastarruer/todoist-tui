@@ -26,7 +26,7 @@ use crate::{
         Component, Focusable,
         keybind_hints::{ActionHint, Key, KeybindHints},
         popup::{Popup, add_task_popup::AddTaskPopup, edit_task_popup::EditTaskPopup},
-        sidebar::Sidebar,
+        sidebar::{Sidebar, SidebarItem},
         task_list::TaskList,
     },
 };
@@ -72,7 +72,6 @@ impl App<'_> {
                 ResourceType::User,
             ])
             .await?;
-        log::debug!("initial sync response: {resp:#?}");
 
         let user = resp
             .user
@@ -164,10 +163,16 @@ impl App<'_> {
                 self.focus = Focus::TaskList;
             }
             Some(Action::OpenProject) => {
-                let project = self
+                let project = match self
                     .sidebar
                     .focused()
-                    .expect("project should be highighted to open");
+                    .expect("project should be highighted to open")
+                {
+                    SidebarItem::Inbox(p) | SidebarItem::Today(p) | SidebarItem::UserProject(p) => {
+                        p
+                    }
+                    SidebarItem::Divider => unreachable!(),
+                };
 
                 self.task_list.tasks = if project == &*TODAY_PROJECT {
                     self.tasks

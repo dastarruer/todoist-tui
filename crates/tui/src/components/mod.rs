@@ -14,6 +14,11 @@ pub trait Component {
     fn draw(&self, frame: &mut Frame, area: Rect);
 }
 
+pub enum ScrollStep {
+    Forward,
+    Backward,
+}
+
 pub trait ScrollableList: Component {
     fn item_count(&self) -> usize;
     fn list_state(&mut self) -> &mut ListState;
@@ -24,13 +29,9 @@ pub trait ScrollableList: Component {
             return;
         }
 
-        let state = self.list_state();
-        let i = match state.selected() {
-            Some(0) => len.saturating_sub(1), // wrap to bottom
-            Some(i) => i.saturating_sub(1),
-            None => 0,
-        };
-        state.select(Some(i));
+        let selected = self.list_state().selected();
+        let i = self.step(selected, ScrollStep::Backward, len);
+        self.list_state().select(Some(i));
     }
 
     fn scroll_down(&mut self) {
@@ -39,13 +40,28 @@ pub trait ScrollableList: Component {
             return;
         }
 
-        let state = self.list_state();
-        let i = match state.selected() {
-            Some(i) if i.saturating_add(1) >= len => 0, // wrap to top
-            Some(i) => i.saturating_add(1),
-            None => 0,
-        };
-        state.select(Some(i));
+        let selected = self.list_state().selected();
+        let i = self.step(selected, ScrollStep::Forward, len);
+        self.list_state().select(Some(i));
+    }
+
+    fn step(&self, from: Option<usize>, step: ScrollStep, len: usize) -> usize {
+        match step {
+            ScrollStep::Forward => {
+                match from {
+                    Some(i) if i.saturating_add(1) >= len => 0, // wrap to top
+                    Some(i) => i.saturating_add(1),
+                    None => 0,
+                }
+            }
+            ScrollStep::Backward => {
+                match from {
+                    Some(0) => len.saturating_sub(1), // wrap to bottom
+                    Some(i) => i.saturating_sub(1),
+                    None => 0,
+                }
+            }
+        }
     }
 }
 
