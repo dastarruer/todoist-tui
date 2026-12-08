@@ -119,14 +119,13 @@ impl Component for Sidebar {
         match event.code {
             KeyCode::Char('k') => {
                 self.scroll_up();
-                None
+                Some(Action::OpenProject)
             }
             KeyCode::Char('j') => {
                 self.scroll_down();
-                None
+                Some(Action::OpenProject)
             }
             KeyCode::Char('l') => Some(Action::FocusTaskList),
-            KeyCode::Enter => Some(Action::OpenProject),
             _ => None,
         }
     }
