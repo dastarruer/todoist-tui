@@ -41,11 +41,12 @@ impl Sidebar {
         let selected_index = 0;
         let state = ListState::default().with_selected(Some(selected_index));
 
-        let inbox_project = projects
+        let mut projects = projects;
+        let inbox_pos = projects
             .iter()
-            .find(|p| p.inbox_project)
-            .expect("inbox project should exist")
-            .clone();
+            .position(|p| p.inbox_project)
+            .expect("inbox project should exist");
+        let inbox_project = projects.remove(inbox_pos);
         let mut items: Vec<SidebarItem> = vec![
             SidebarItem::Inbox(inbox_project),
             SidebarItem::Today,
