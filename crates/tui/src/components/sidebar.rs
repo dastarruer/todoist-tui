@@ -32,7 +32,6 @@ impl From<Project> for SidebarItem {
 #[derive(Debug)]
 pub struct Sidebar {
     pub focused: bool,
-    selected_index: usize,
     items: Vec<SidebarItem>,
     state: ListState,
 }
@@ -57,14 +56,13 @@ impl Sidebar {
         let focused = false;
         Self {
             focused,
-            selected_index,
             items,
             state,
         }
     }
 
     pub const fn select_item(&mut self, index: usize) {
-        self.selected_index = index;
+        self.state.select(Some(index));
     }
 
     /// Note that this should never return `SidebarItem::Divider`, because
