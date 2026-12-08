@@ -13,8 +13,7 @@ use todoist_sdk::{
         task::{AddTask, CompleteTask, UpdateTask},
     },
     types::{
-        Color, Id,
-        project::Project,
+        Id,
         task::{DueDate, Task},
         user::User,
     },
@@ -31,14 +30,6 @@ use crate::{
     },
 };
 
-// Since the today project is not provided by todoist, we have to create our own
-pub static TODAY_PROJECT: LazyLock<Project> = LazyLock::new(|| {
-    Project::builder()
-        .name("Today")
-        .color(Color::Green)
-        .id("__today__") // makes checking for this project easier
-        .build()
-});
 static TODAY_DATE: LazyLock<DueDate> =
     LazyLock::new(|| DueDate::from_date(chrono::Local::now().date_naive()));
 
@@ -77,10 +68,9 @@ impl App<'_> {
             .user
             .ok_or_eyre("user not available on Todoist backend")?;
         let tasks = resp.items.unwrap_or_default();
-        let mut projects = resp
+        let projects = resp
             .projects
             .expect("projects should contain at least an Inbox project");
-        projects.push((*TODAY_PROJECT).clone());
 
         let inbox_id = projects
             .iter()
@@ -90,7 +80,7 @@ impl App<'_> {
             .clone();
 
         let mut hints = KeybindHints::new();
-        let sidebar = Sidebar::new(projects, &inbox_id);
+        let sidebar = Sidebar::new(projects);
         let task_list = TaskList::new(tasks.clone());
         let edit_hint = (Key(String::from("e")), ActionHint(String::from("edit")));
         if task_list.focused_task().is_some() {
@@ -163,29 +153,24 @@ impl App<'_> {
                 self.focus = Focus::TaskList;
             }
             Some(Action::OpenProject) => {
-                let project = match self
+                self.task_list.tasks = match self
                     .sidebar
                     .focused()
                     .expect("project should be highighted to open")
                 {
-                    SidebarItem::Inbox(p) | SidebarItem::Today(p) | SidebarItem::UserProject(p) => {
-                        p
-                    }
-                    SidebarItem::Divider => unreachable!(),
-                };
-
-                self.task_list.tasks = if project == &*TODAY_PROJECT {
-                    self.tasks
+                    SidebarItem::Inbox(p) | SidebarItem::UserProject(p) => self
+                        .tasks
+                        .iter()
+                        .filter(|t| t.project_id == p.id)
+                        .cloned()
+                        .collect(),
+                    SidebarItem::Today => self
+                        .tasks
                         .iter()
                         .filter(|t| t.due.as_ref() == Some(&*TODAY_DATE))
                         .cloned()
-                        .collect()
-                } else {
-                    self.tasks
-                        .iter()
-                        .filter(|t| t.project_id == project.id)
-                        .cloned()
-                        .collect()
+                        .collect(),
+                    SidebarItem::Divider => unreachable!(),
                 };
 
                 let index = self

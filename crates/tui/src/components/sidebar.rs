@@ -3,29 +3,26 @@ use ratatui::{
     style::{Color, Style},
     widgets::{Block, List, ListItem, ListState},
 };
+use todoist_sdk::types::Color as TodoistColor;
 use todoist_sdk::types::project::Project;
-use todoist_sdk::types::{Color as TodoistColor, Id};
 
 use crate::{
     action::Action,
-    app::TODAY_PROJECT,
     components::{Component, Focusable, ScrollStep, ScrollableList},
 };
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SidebarItem {
     Inbox(Project),
-    Today(Project),
+    Today,
     UserProject(Project),
     Divider,
 }
 
-impl SidebarItem {
-    fn from_project(value: Project, inbox_project_id: &Id) -> Self {
-        if value.id == *inbox_project_id {
+impl From<Project> for SidebarItem {
+    fn from(value: Project) -> Self {
+        if value.inbox_project {
             Self::Inbox(value)
-        } else if value.id == TODAY_PROJECT.id {
-            Self::Today(value)
         } else {
             Self::UserProject(value)
         }
@@ -41,22 +38,21 @@ pub struct Sidebar {
 }
 
 impl Sidebar {
-    pub fn new(projects: Vec<Project>, inbox_project_id: &Id) -> Self {
+    pub fn new(projects: Vec<Project>) -> Self {
         let selected_index = 0;
         let state = ListState::default().with_selected(Some(selected_index));
 
-        let mut items: Vec<SidebarItem> = projects
-            .into_iter()
-            .map(|p| SidebarItem::from_project(p, inbox_project_id))
-            .collect();
-        items.push(SidebarItem::Divider);
-
-        items.sort_by_key(|i| match i {
-            SidebarItem::Inbox(_) => 0,
-            SidebarItem::Today(_) => 1,
-            SidebarItem::Divider => 2,
-            SidebarItem::UserProject(_) => 3,
-        });
+        let inbox_project = projects
+            .iter()
+            .find(|p| p.inbox_project)
+            .expect("inbox project should exist")
+            .clone();
+        let mut items: Vec<SidebarItem> = vec![
+            SidebarItem::Inbox(inbox_project),
+            SidebarItem::Today,
+            SidebarItem::Divider,
+        ];
+        items.extend(projects.into_iter().map(SidebarItem::UserProject));
 
         let focused = false;
         Self {
@@ -91,8 +87,11 @@ impl Component for Sidebar {
             .enumerate()
             .map(|(i, item)| {
                 let (content, mut style) = match item {
-                    SidebarItem::Inbox(p) | SidebarItem::Today(p) | SidebarItem::UserProject(p) => {
+                    SidebarItem::Inbox(p) | SidebarItem::UserProject(p) => {
                         (p.name.clone(), Style::default().fg(to_tui_color(&p.color)))
+                    }
+                    SidebarItem::Today => {
+                        (String::from("Today"), Style::default().fg(Color::Green))
                     }
                     SidebarItem::Divider => ("-".repeat(20), Style::default().fg(Color::DarkGray)),
                 };
