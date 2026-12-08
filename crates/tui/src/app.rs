@@ -22,8 +22,8 @@ use todoist_sdk::{
 use crate::{
     action::Action,
     components::{
-        Component, Focusable,
-        keybind_hints::{ActionHint, Key, KeybindHints},
+        Component, Focusable, KeyHint,
+        keybind_hints::KeybindHints,
         popup::{Popup, add_task_popup::AddTaskPopup, edit_task_popup::EditTaskPopup},
         sidebar::{Sidebar, SidebarItem},
         task_list::TaskList,
@@ -79,15 +79,11 @@ impl App<'_> {
             .id
             .clone();
 
-        let mut hints = KeybindHints::new();
+        let hints = KeybindHints::new();
         let sidebar = Sidebar::new(projects);
         let task_list = TaskList::new(tasks.clone());
-        let edit_hint = (Key(String::from("e")), ActionHint(String::from("edit")));
-        if task_list.focused_task().is_some() {
-            hints.push(vec![edit_hint]);
-        }
 
-        Ok(Self {
+        let mut app = Self {
             focus: Focus::TaskList,
             should_quit: false,
             hints,
@@ -98,7 +94,10 @@ impl App<'_> {
             task_list,
             sidebar,
             popup: None,
-        })
+        };
+        app.refresh_keybinds();
+
+        Ok(app)
     }
 
     pub async fn tick(&mut self, event: KeyEvent) -> color_eyre::Result<()> {
@@ -140,16 +139,11 @@ impl App<'_> {
             Some(Action::FocusSidebar) => {
                 self.task_list.unfocus();
                 self.sidebar.focus();
-                self.hints.replace(vec![
-                    (Key(String::from("j/k")), ActionHint(String::from("move"))),
-                    (Key(String::from("enter")), ActionHint(String::from("open"))),
-                ]);
                 self.focus = Focus::Sidebar;
             }
             Some(Action::FocusTaskList) => {
                 self.sidebar.unfocus();
                 self.task_list.focus();
-                self.hints = KeybindHints::new();
                 self.focus = Focus::TaskList;
             }
             Some(Action::OpenProject) => {
@@ -182,7 +176,18 @@ impl App<'_> {
             Some(Action::Quit) => self.should_quit = true,
             None => {}
         }
+        self.refresh_keybinds();
         Ok(())
+    }
+
+    fn refresh_keybinds(&mut self) {
+        let mut hints = match self.focus {
+            Focus::Sidebar => self.sidebar.keybinds(),
+            Focus::TaskList => self.task_list.keybinds(),
+            Focus::Popup => self.popup.as_ref().expect("popup should exist").keybinds(),
+        };
+        hints.push(KeyHint::new("q", "quit"));
+        self.hints.replace(hints);
     }
 
     fn start_adding_task(&mut self) {
@@ -315,5 +320,9 @@ impl Component for App<'_> {
         if let Some(popup) = self.popup.as_ref() {
             popup.draw(frame, area);
         }
+    }
+
+    fn keybinds(&self) -> Vec<crate::components::KeyHint> {
+        Vec::new()
     }
 }

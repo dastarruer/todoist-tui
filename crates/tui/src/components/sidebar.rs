@@ -8,7 +8,7 @@ use todoist_sdk::types::project::Project;
 
 use crate::{
     action::Action,
-    components::{Component, Focusable, ScrollStep, ScrollableList},
+    components::{Component, Focusable, KeyHint, ScrollStep, ScrollableList},
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -128,6 +128,10 @@ impl Component for Sidebar {
             KeyCode::Enter => Some(Action::OpenProject),
             _ => None,
         }
+    }
+
+    fn keybinds(&self) -> Vec<KeyHint> {
+        vec![KeyHint::new("j/k", "move")]
     }
 }
 

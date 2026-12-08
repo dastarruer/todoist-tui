@@ -8,10 +8,25 @@ pub mod popup;
 pub mod sidebar;
 pub mod task_list;
 
+#[derive(Debug)]
+pub struct KeyHint {
+    key: &'static str,
+    action: &'static str,
+}
+
+impl KeyHint {
+    pub const fn new(key: &'static str, action: &'static str) -> Self {
+        Self { key, action }
+    }
+}
+
 pub trait Component {
     /// Either internally updates the component or returns an `Action` to be performed in an external piece of code.
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action>;
     fn draw(&self, frame: &mut Frame, area: Rect);
+    /// Exposes the keybinds that each component displays in the
+    /// `keybind_hints` component.
+    fn keybinds(&self) -> Vec<KeyHint>;
 }
 
 pub enum ScrollStep {
@@ -103,6 +118,9 @@ mod tests {
         fn draw(&self, frame: &mut Frame, area: Rect) {}
         fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
             None
+        }
+        fn keybinds(&self) -> Vec<KeyHint> {
+            Vec::new()
         }
     }
 

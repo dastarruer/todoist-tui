@@ -10,7 +10,7 @@ use ratatui::{
 use crate::{
     action::Action,
     components::{
-        Component,
+        Component, KeyHint,
         popup::{DATE_REGEX, TaskForm},
     },
 };
@@ -81,6 +81,10 @@ impl Component for AddTaskPopup<'_> {
                 None
             }
         }
+    }
+
+    fn keybinds(&self) -> Vec<KeyHint> {
+        Vec::new()
     }
 }
 

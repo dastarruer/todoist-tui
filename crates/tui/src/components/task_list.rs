@@ -9,7 +9,7 @@ use todoist_sdk::types::task::Task;
 
 use crate::{
     action::Action,
-    components::{Component, Focusable, ScrollableList},
+    components::{Component, Focusable, KeyHint, ScrollableList},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -74,6 +74,14 @@ impl Component for TaskList {
             KeyCode::Enter => Some(Action::CompleteTask),
             _ => None,
         }
+    }
+
+    fn keybinds(&self) -> Vec<KeyHint> {
+        let mut binds = vec![KeyHint::new("j/k", "move"), KeyHint::new("a", "add")];
+        if self.focused_task().is_some() {
+            binds.push(KeyHint::new("e", "edit"));
+        }
+        binds
     }
 }
 

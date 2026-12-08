@@ -1,57 +1,25 @@
-use std::fmt::{Display, Formatter};
-
-use crate::components::Component;
+use crate::components::{Component, KeyHint};
 use ratatui::{
     style::Stylize,
     text::{Line, Span},
     widgets::Paragraph,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Key(pub String);
-
-impl Display for Key {
-    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ActionHint(pub String);
-
-impl Display for ActionHint {
-    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
 #[derive(Debug)]
 pub struct KeybindHints {
-    hints: Vec<(Key, ActionHint)>,
+    hints: Vec<KeyHint>,
     hidden: bool,
 }
 
 impl KeybindHints {
-    pub fn new() -> Self {
-        let hints = vec![
-            (Key(String::from("j/k")), ActionHint(String::from("move"))),
-            (Key(String::from("a")), ActionHint(String::from("add"))),
-            (
-                Key(String::from("enter")),
-                ActionHint(String::from("complete")),
-            ),
-        ];
+    pub const fn new() -> Self {
         Self {
-            hints,
+            hints: Vec::new(),
             hidden: false,
         }
     }
 
-    pub fn push(&mut self, hints: Vec<(Key, ActionHint)>) {
-        self.hints.extend(hints);
-    }
-
-    pub fn replace(&mut self, hints: Vec<(Key, ActionHint)>) {
+    pub fn replace(&mut self, hints: Vec<KeyHint>) {
         self.hints = hints;
     }
 
@@ -71,10 +39,10 @@ impl KeybindHints {
         let mut spans = self
             .hints
             .iter()
-            .flat_map(|(key, action)| {
+            .flat_map(|k| {
                 [
-                    Span::from(format!("{action}: ")).blue(),
-                    Span::from(format!("<{key}>")).blue(),
+                    Span::from(format!("{}: ", k.action)).blue(),
+                    Span::from(format!("<{}>", k.key)).blue(),
                     Span::from(String::from(" | ")).dark_gray(),
                 ]
             })
@@ -98,5 +66,9 @@ impl Component for KeybindHints {
     #[allow(unused_variables)]
     fn handle_key(&mut self, event: crossterm::event::KeyEvent) -> Option<crate::action::Action> {
         None
+    }
+
+    fn keybinds(&self) -> Vec<KeyHint> {
+        Vec::new()
     }
 }
