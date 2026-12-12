@@ -152,7 +152,7 @@ impl App<'_> {
                     .focused()
                     .expect("project should be highighted to open")
                 {
-                    SidebarItem::Inbox => return Ok(()),
+                    SidebarItem::Inbox => self.tasks.clone(),
                     SidebarItem::Project((p, _)) => self
                         .tasks
                         .iter()
