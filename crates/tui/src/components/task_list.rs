@@ -52,8 +52,7 @@ impl TaskList {
     }
 
     pub fn focused_task(&self) -> Option<&Task> {
-        // `.get()` here is more convenient
-        self.tasks.get(self.state.selected()?)
+        self.visible_tasks().get(self.state.selected()?).copied()
     }
 
     fn visible_tasks(&self) -> Vec<&Task> {
