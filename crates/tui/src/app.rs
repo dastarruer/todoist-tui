@@ -24,7 +24,7 @@ use crate::{
         keybind_hints::KeybindHints,
         popup::{Popup, add_task_popup::AddTaskPopup, edit_task_popup::EditTaskPopup},
         sidebar::{Sidebar, SidebarItem},
-        task_list::TaskList,
+        task_list::{Filter, TaskList},
     },
 };
 
@@ -40,7 +40,6 @@ pub struct App<'a> {
     pub focus: Focus,
     pub should_quit: bool,
     hints: KeybindHints,
-    tasks: Vec<Task>,
     inbox_id: Id,
     user: User,
     client: APIClient,
@@ -76,13 +75,12 @@ impl App<'_> {
 
         let hints = KeybindHints::new();
         let sidebar = Sidebar::new(projects);
-        let task_list = TaskList::new(tasks.clone());
+        let task_list = TaskList::new(tasks, Filter::Project(inbox_id.clone()));
 
         let mut app = Self {
             focus: Focus::TaskList,
             should_quit: false,
             hints,
-            tasks,
             inbox_id,
             user,
             client,
@@ -142,26 +140,16 @@ impl App<'_> {
                 self.focus = Focus::TaskList;
             }
             Some(Action::OpenProject) => {
-                self.task_list.tasks = match self
+                self.task_list.filter = match self
                     .sidebar
                     .focused()
                     .expect("project should be highighted to open")
                 {
-                    SidebarItem::Inbox => self.tasks.clone(),
-                    SidebarItem::Project((p, _)) => self
-                        .tasks
-                        .iter()
-                        .filter(|t| t.project_id == self.sidebar.project(p).id)
-                        .cloned()
-                        .collect(),
-                    SidebarItem::Today => {
-                        let today = DueDate::from_date(chrono::Local::now().date_naive());
-                        self.tasks
-                            .iter()
-                            .filter(|t| t.due.as_ref() == Some(&today))
-                            .cloned()
-                            .collect()
+                    SidebarItem::Inbox => Filter::Project(self.inbox_id.clone()),
+                    SidebarItem::Project((p, _)) => {
+                        Filter::Project(self.sidebar.project(p).id.clone())
                     }
+                    SidebarItem::Today => Filter::Today,
                     SidebarItem::Divider => unreachable!(),
                 };
 
@@ -253,12 +241,6 @@ impl App<'_> {
     }
 
     async fn complete_task(&mut self, task: Task) -> color_eyre::Result<()> {
-        self.task_list.tasks = self
-            .tasks
-            .iter()
-            .filter(|t| t.id != task.id)
-            .cloned()
-            .collect();
         let cmd = Command::<Box<dyn CommandArgs>>::new(Box::new(CompleteTask::from(task)));
         let resp = self.client.send(&[cmd]).await?;
         log::debug!("add task resp: {resp:#?}");
