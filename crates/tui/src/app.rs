@@ -1,5 +1,3 @@
-use std::sync::LazyLock;
-
 use color_eyre::eyre::{OptionExt, bail};
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{
@@ -29,9 +27,6 @@ use crate::{
         task_list::TaskList,
     },
 };
-
-static TODAY_DATE: LazyLock<DueDate> =
-    LazyLock::new(|| DueDate::from_date(chrono::Local::now().date_naive()));
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -159,12 +154,14 @@ impl App<'_> {
                         .filter(|t| t.project_id == self.sidebar.project(p).id)
                         .cloned()
                         .collect(),
-                    SidebarItem::Today => self
-                        .tasks
-                        .iter()
-                        .filter(|t| t.due.as_ref() == Some(&*TODAY_DATE))
-                        .cloned()
-                        .collect(),
+                    SidebarItem::Today => {
+                        let today = DueDate::from_date(chrono::Local::now().date_naive());
+                        self.tasks
+                            .iter()
+                            .filter(|t| t.due.as_ref() == Some(&today))
+                            .cloned()
+                            .collect()
+                    }
                     SidebarItem::Divider => unreachable!(),
                 };
 
