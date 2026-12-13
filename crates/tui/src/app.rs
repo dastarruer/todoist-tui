@@ -147,7 +147,12 @@ impl App<'_> {
                     .focused()
                     .expect("project should be highighted to open")
                 {
-                    SidebarItem::Inbox => self.tasks.clone(),
+                    SidebarItem::Inbox => self
+                        .tasks
+                        .iter()
+                        .filter(|t| t.project_id == self.inbox_id)
+                        .cloned()
+                        .collect(),
                     SidebarItem::Project((p, _)) => self
                         .tasks
                         .iter()
