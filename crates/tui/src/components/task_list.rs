@@ -3,6 +3,7 @@ use ratatui::{
     Frame,
     layout::Rect,
     style::{Color, Style, Stylize},
+    text::{Line, Span, Text},
     widgets::{Block, List, ListItem, ListState},
 };
 use todoist_sdk::types::{
@@ -61,21 +62,22 @@ impl TaskList {
             .filter(|t| self.filter.matches(t))
             .collect()
     }
-
-    fn visible_tasks(&self) -> Vec<&Task> {
-        self.tasks
-            .iter()
-            .filter(|t| self.filter.matches(t))
-            .collect()
-    }
 }
 
 impl Component for TaskList {
     fn draw(&self, frame: &mut Frame, area: Rect) {
-        let items = self
-            .visible_tasks()
-            .into_iter()
-            .map(|t| ListItem::new(format!("[ ] {}", t.content.clone())));
+        let items = self.visible_tasks().into_iter().map(|t| {
+            let checkbox = Span::from("[ ] ");
+            let indent = " ".repeat(checkbox.width());
+
+            let mut lines = vec![Line::from(vec![checkbox, Span::from(&t.content)])];
+            if !t.description.is_empty() {
+                let desc = Line::from(format!("{indent}{}", t.description)).dark_gray();
+                lines.push(desc);
+            }
+
+            ListItem::new(Text::from(lines))
+        });
 
         let highlight = if self.focused {
             Style::new().black().bg(Color::Yellow)
