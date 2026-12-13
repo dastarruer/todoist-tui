@@ -150,6 +150,9 @@ mod tests {
         let tasks = vec![create_dummy_task("Only task")];
         let mut list = TestList::new(tasks);
 
+        pretty_assertions::assert_eq!(list.state.selected(), None);
+
+        list.scroll_down();
         pretty_assertions::assert_eq!(list.state.selected(), Some(0));
 
         // Scrolling down on a single item should wrap to itself (0 -> 0)
@@ -168,8 +171,11 @@ mod tests {
             create_dummy_task("Task 2"),
             create_dummy_task("Task 3"),
         ];
-        let mut list = TestList::new(tasks); // Starts at index 0
+        let mut list = TestList::new(tasks);
 
+        pretty_assertions::assert_eq!(list.state.selected(), None);
+
+        list.scroll_down();
         pretty_assertions::assert_eq!(list.state.selected(), Some(0));
 
         // Normal scroll down: 0 -> 1
@@ -194,8 +200,12 @@ mod tests {
         ];
         let mut list = TestList::new(tasks);
 
-        // Edge case: Wrap from top item (0) to the bottom item (2)
+        pretty_assertions::assert_eq!(list.state.selected(), None);
+
+        list.scroll_up();
         pretty_assertions::assert_eq!(list.state.selected(), Some(0));
+
+        // Edge case: Wrap from top item (0) to the bottom item (2)
         list.scroll_up();
         pretty_assertions::assert_eq!(list.state.selected(), Some(2));
 

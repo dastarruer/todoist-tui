@@ -70,12 +70,12 @@ impl Component for AddTaskPopup<'_> {
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
         match event.code {
             KeyCode::Esc => Some(Action::ClosePopup),
-            KeyCode::Enter if self.form.focused_index == 0 => None, // Disable newlines for task content
             KeyCode::Enter
                 if event.modifiers.contains(KeyModifiers::ALT) && self.is_addable_task() =>
             {
                 Some(Action::AddTask)
             }
+            KeyCode::Enter if self.form.focused_index == 0 => None, // Disable newlines for task content
             _ => {
                 self.form.handle_key(event);
                 None
@@ -117,11 +117,13 @@ mod test {
     #[test]
     fn adding_valid_tasks() {
         let mut popup = AddTaskPopup::new();
-        let action = popup.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT));
-        assert_eq!(action, None); // Empty task content, so should not be added
 
-        popup.handle_key(KeyEvent::from(KeyCode::Char('c')));
         let action = popup.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT));
-        assert_eq!(action, Some(Action::AddTask)); // Since there is content, task should be added
+        pretty_assertions::assert_eq!(action, None); // Empty task content, so should not be added
+
+        type_string_into_popup(&mut popup, "c");
+
+        let action = popup.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT));
+        pretty_assertions::assert_eq!(action, Some(Action::AddTask)); // Since there is content, task should be added
     }
 }
