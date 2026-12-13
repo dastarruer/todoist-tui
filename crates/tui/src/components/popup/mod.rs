@@ -13,7 +13,7 @@ use regex::Regex;
 use crate::{
     action::Action,
     components::{
-        Component,
+        Component, KeyHint,
         popup::{add_task_popup::AddTaskPopup, edit_task_popup::EditTaskPopup},
     },
 };
@@ -45,6 +45,12 @@ impl Component for Popup<'_> {
             Self::AddTask(p) => p.draw(frame, area),
             Self::EditTask(p) => p.draw(frame, area),
         }
+    }
+
+    // yes this makes the other popups' `keybinds` method pointless but i don't
+    // think it's that big of a deal
+    fn keybinds(&self) -> Vec<KeyHint> {
+        Vec::new()
     }
 }
 
@@ -102,19 +108,6 @@ impl TaskForm<'_> {
 }
 
 impl Component for TaskForm<'_> {
-    fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
-        match event.code {
-            KeyCode::Tab => self.cycle_focus(),
-            _ => {
-                self.textareas
-                    .get_mut(self.focused_index)
-                    .expect("textarea should exist")
-                    .input(event);
-            }
-        }
-        None
-    }
-
     #[allow(clippy::indexing_slicing)]
     fn draw(&self, frame: &mut Frame, area: Rect) {
         let chunks = Layout::default()
@@ -129,6 +122,23 @@ impl Component for TaskForm<'_> {
 
         let desc = self.textareas.get(1);
         frame.render_widget(desc, desc_area);
+    }
+
+    fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
+        match event.code {
+            KeyCode::Tab => self.cycle_focus(),
+            _ => {
+                self.textareas
+                    .get_mut(self.focused_index)
+                    .expect("textarea should exist")
+                    .input(event);
+            }
+        }
+        None
+    }
+
+    fn keybinds(&self) -> Vec<KeyHint> {
+        Vec::new()
     }
 }
 

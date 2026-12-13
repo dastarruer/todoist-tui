@@ -1,7 +1,7 @@
 use std::{num::NonZeroU32, str::FromStr};
 
 use bon::Builder;
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use chrono_tz::Tz;
 use isolang::Language;
 use serde::{Deserialize, Serialize};
@@ -120,7 +120,7 @@ pub enum TaskDurationUnit {
     Day,
 }
 
-#[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Debug, Default, Clone, Eq)]
 pub struct DueDate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     date: Option<String>,
@@ -144,6 +144,19 @@ pub struct DueDate {
 }
 
 impl DueDate {
+    /// Creates a full-day due date for the given calendar date.
+    #[must_use]
+    pub fn from_date(date: NaiveDate) -> Self {
+        let formatted = date.format("%Y-%m-%d").to_string();
+        Self {
+            date: Some(formatted.clone()),
+            string: formatted,
+            timezone: None,
+            lang: Some(Language::Eng),
+            is_recurring: Some(false),
+        }
+    }
+
     /// Convert the due date to a chrono date type.
     ///
     /// # Errors
@@ -174,6 +187,50 @@ impl DueDate {
             is_recurring: None,
         }
     }
+
+    fn sort_key(&self) -> DueSortKey<'_> {
+        match self.to_datetime() {
+            Ok(DueDateType::FullDay(date)) => DueSortKey::Resolved(date, None),
+            Ok(DueDateType::FloatingDateTime(dt)) => {
+                DueSortKey::Resolved(dt.date(), Some(dt.time()))
+            }
+            Ok(DueDateType::DateTimeTimezone(dt)) => {
+                // Normalize to UTC so the same instant compares equal across zones
+                let utc = dt.naive_utc();
+                DueSortKey::Resolved(utc.date(), Some(utc.time()))
+            }
+            Err(_) => DueSortKey::Unresolved(self.string.as_str()),
+        }
+    }
+}
+
+impl PartialEq for DueDate {
+    fn eq(&self, other: &Self) -> bool {
+        self.sort_key() == other.sort_key()
+    }
+}
+
+impl PartialOrd for DueDate {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for DueDate {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.sort_key().cmp(&other.sort_key())
+    }
+}
+
+/// Ordering key for `DueDate`. Dates are compared by the calendar date and
+/// time they resolve to, not by their display string or formatting.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum DueSortKey<'a> {
+    /// Resolved date, with `None` for all-day dates. Declared first so that
+    /// resolved dates sort before unparseable ones.
+    Resolved(NaiveDate, Option<NaiveTime>),
+    /// Fallback for due dates without a parseable date, compared by string.
+    Unresolved(&'a str),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

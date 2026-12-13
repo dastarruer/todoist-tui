@@ -11,11 +11,13 @@ use crate::types::{Color, Id};
 pub struct Project {
     /// The ID of the project.
     #[serde(default)]
-    #[builder(default)]
+    #[builder(into, default)]
     pub id: Id,
     /// The name of the project.
+    #[builder(into)]
     pub name: String,
     /// Description for the project. Only used for teams.
+    #[builder(into, default)]
     pub description: String,
     /// Real or temp ID of the workspace the project. Only used for teams.
     ///
@@ -91,6 +93,7 @@ pub struct Project {
     #[builder(default)]
     pub view_style: ViewStyle,
     /// The role of the requesting user. Only used for teams.
+    #[builder(default)]
     pub role: Role,
     /// Whether the project is `Inbox`.
     #[serde(default)]
@@ -110,6 +113,7 @@ pub struct Project {
     #[builder(default)]
     pub is_pending_default_collaborator_invites: bool,
     /// Project access configuration.
+    #[builder(default)]
     pub access: ProjectAccess,
     /// Whether Project Insights is enabled for this project. Defaults to
     /// `true` for new workspace projects. Only used for teams.

@@ -11,7 +11,7 @@ use todoist_sdk::types::{Id, task::Task};
 use crate::{
     action::Action,
     components::{
-        Component,
+        Component, KeyHint,
         popup::{DATE_REGEX, TaskForm},
     },
 };
@@ -91,5 +91,9 @@ impl Component for EditTaskPopup<'_> {
                 None
             }
         }
+    }
+
+    fn keybinds(&self) -> Vec<KeyHint> {
+        Vec::new()
     }
 }
