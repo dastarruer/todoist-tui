@@ -5,27 +5,48 @@ use ratatui::{
     style::{Color, Style, Stylize},
     widgets::{Block, List, ListItem, ListState},
 };
-use todoist_sdk::types::task::Task;
+use todoist_sdk::types::{
+    Id,
+    task::{DueDate, Task},
+};
 
 use crate::{
     action::Action,
     components::{Component, Focusable, KeyHint, ScrollableList},
 };
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
+pub enum Filter {
+    Today,
+    Project(Id),
+}
+
+impl Filter {
+    fn matches(&self, task: &Task) -> bool {
+        let today = DueDate::from_date(chrono::Local::now().date_naive());
+        match self {
+            Self::Today => task.due == Some(today),
+            Self::Project(id) => task.project_id == *id,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct TaskList {
     pub focused: bool,
     pub tasks: Vec<Task>,
+    pub filter: Filter,
     state: ListState,
 }
 
 impl TaskList {
-    pub fn new(tasks: Vec<Task>) -> Self {
+    pub fn new(tasks: Vec<Task>, filter: Filter) -> Self {
         let state = ListState::default().with_selected(Some(0));
         let focused = true;
         Self {
             focused,
             tasks,
+            filter,
             state,
         }
     }
@@ -34,13 +55,20 @@ impl TaskList {
         // `.get()` here is more convenient
         self.tasks.get(self.state.selected()?)
     }
+
+    fn visible_tasks(&self) -> Vec<&Task> {
+        self.tasks
+            .iter()
+            .filter(|t| self.filter.matches(t))
+            .collect()
+    }
 }
 
 impl Component for TaskList {
     fn draw(&self, frame: &mut Frame, area: Rect) {
         let items = self
-            .tasks
-            .iter()
+            .visible_tasks()
+            .into_iter()
             .map(|t| ListItem::new(format!("[ ] {}", t.content.clone())));
 
         let highlight = if self.focused {
@@ -87,7 +115,7 @@ impl Component for TaskList {
 
 impl ScrollableList for TaskList {
     fn item_count(&self) -> usize {
-        self.tasks.len()
+        self.visible_tasks().len()
     }
 
     fn list_state(&mut self) -> &mut ListState {
