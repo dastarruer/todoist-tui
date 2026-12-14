@@ -65,50 +65,6 @@ impl TaskList {
             .filter(|t| self.filter.matches(t))
             .collect()
     }
-
-    fn due_date_span(
-        due: &DueDate,
-        duration: Option<TaskDuration>,
-    ) -> color_eyre::Result<Span<'static>> {
-        // 'Yesterday' is the longest possible date string that can be returned
-        let max_width = "Yesterday".cell_width();
-
-        let date = match due.to_datetime()? {
-            DueDateType::FullDay(d) => d,
-            DueDateType::FloatingDateTime(dt) => dt.date(),
-            DueDateType::DateTimeTimezone(dt) => dt.with_timezone(&Local).date_naive(),
-        };
-        let today = Local::now().date_naive();
-        let days = date
-            .num_days_from_ce()
-            .saturating_sub(today.num_days_from_ce());
-
-        let (due, color) = match days {
-            0 => (String::from("Today"), Color::Green),
-            1 => (String::from("Tomorrow"), Color::Yellow),
-            -1 => (String::from("Yesterday"), Color::Red),
-            d if d < -1 => (date.format("%b %-d").to_string(), Color::Red), // overdue
-            2..=6 => (date.format("%A").to_string(), Color::LightMagenta),
-            _ => (date.format("%b %-d").to_string(), Color::Gray),
-        };
-
-        let duration = duration.map_or_else(String::new, |d| {
-            let unit = match d.unit {
-                TaskDurationUnit::Minute => "m",
-                TaskDurationUnit::Day => "d",
-            };
-            format!(
-                "{}{unit} ·{}",
-                d.amount,
-                " ".repeat(usize::from(max_width.saturating_sub(due.cell_width())))
-            )
-        });
-
-        Ok(Span::styled(
-            format!("{duration}{due}"),
-            Style::default().fg(color).add_modifier(Modifier::ITALIC),
-        ))
-    }
 }
 
 impl Component for TaskList {
@@ -128,7 +84,7 @@ impl Component for TaskList {
             let right = t
                 .due
                 .as_ref()
-                .and_then(|d| Self::due_date_span(d, t.duration).ok());
+                .and_then(|d| due_date_span(d, t.duration).ok());
             let right_width = right.as_ref().map_or(0, Span::width);
 
             let used = checkbox
@@ -343,4 +299,48 @@ fn flush(current: &mut Vec<Span<'static>>, lines: &mut Vec<Line<'static>>, quote
     }
     spans.append(current);
     lines.push(Line::from(spans));
+}
+
+fn due_date_span(
+    due: &DueDate,
+    duration: Option<TaskDuration>,
+) -> color_eyre::Result<Span<'static>> {
+    // 'Yesterday' is the longest possible date string that can be returned
+    let max_width = "Yesterday".cell_width();
+
+    let date = match due.to_datetime()? {
+        DueDateType::FullDay(d) => d,
+        DueDateType::FloatingDateTime(dt) => dt.date(),
+        DueDateType::DateTimeTimezone(dt) => dt.with_timezone(&Local).date_naive(),
+    };
+    let today = Local::now().date_naive();
+    let days = date
+        .num_days_from_ce()
+        .saturating_sub(today.num_days_from_ce());
+
+    let (due, color) = match days {
+        0 => (String::from("Today"), Color::Green),
+        1 => (String::from("Tomorrow"), Color::Yellow),
+        -1 => (String::from("Yesterday"), Color::Red),
+        d if d < -1 => (date.format("%b %-d").to_string(), Color::Red), // overdue
+        2..=6 => (date.format("%A").to_string(), Color::LightMagenta),
+        _ => (date.format("%b %-d").to_string(), Color::Gray),
+    };
+
+    let duration = duration.map_or_else(String::new, |d| {
+        let unit = match d.unit {
+            TaskDurationUnit::Minute => "m",
+            TaskDurationUnit::Day => "d",
+        };
+        format!(
+            "{}{unit} ·{}",
+            d.amount,
+            " ".repeat(usize::from(max_width.saturating_sub(due.cell_width())))
+        )
+    });
+
+    Ok(Span::styled(
+        format!("{duration}{due}"),
+        Style::default().fg(color).add_modifier(Modifier::ITALIC),
+    ))
 }
