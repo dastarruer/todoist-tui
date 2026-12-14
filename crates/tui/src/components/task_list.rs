@@ -110,14 +110,13 @@ impl Component for TaskList {
         });
 
         let highlight = if self.focused {
-            Style::new().black().bg(Color::Yellow)
+            Style::new().black().bg(Color::DarkGray).fg(Color::White)
         } else {
             Style::default()
         };
 
         let list = List::new(items)
             .block(Block::bordered().gray())
-            .style(Color::White)
             .highlight_style(highlight)
             .scroll_padding(1);
 
