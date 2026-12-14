@@ -1,5 +1,6 @@
 use chrono::{Datelike, Local};
 use crossterm::event::{KeyCode, KeyEvent};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 use ratatui::{
     Frame,
     buffer::CellWidth,
@@ -112,32 +113,41 @@ impl TaskList {
 
 impl Component for TaskList {
     fn draw(&self, frame: &mut Frame, area: Rect) {
+        let inner_width = usize::from(area.width).saturating_sub(3); // minus borders + some left padding
+
         let items = self.visible_tasks().into_iter().map(|t| {
-            let checkbox = Span::from("[ ] ");
-            let indent = " ".repeat(checkbox.width());
+            let checkbox = Span::raw("[ ] ");
+            let indent = Span::raw(" ".repeat(checkbox.width()));
 
-            let content = Span::from(&t.content);
-            let right = t.due.as_ref().map_or_else(
-                || Some(Span::raw("")),
-                |d| Self::due_date_span(d, t.duration).ok(),
-            );
+            // Titles are one line, so keep only the first Line
+            let title = format_md(&t.content)
+                .lines
+                .into_iter()
+                .next()
+                .unwrap_or_default();
+            let right = t
+                .due
+                .as_ref()
+                .and_then(|d| Self::due_date_span(d, t.duration).ok());
+            let right_width = right.as_ref().map_or(0, Span::width);
 
-            let right_width: usize = right.iter().map(Span::width).sum();
-            let border_width_plus_padding = 2 + 1;
-            let used = checkbox.width().saturating_add(
-                content
-                    .width()
-                    .saturating_add(right_width.saturating_add(border_width_plus_padding)),
-            );
-            let pad = usize::from(area.width).saturating_sub(used);
+            let used = checkbox
+                .width()
+                .saturating_add(title.width().saturating_add(right_width));
+            let pad = inner_width.saturating_sub(used);
 
-            let mut lines = vec![checkbox, content, Span::raw(" ".repeat(pad))];
-            lines.extend(right);
-            let mut lines = vec![Line::from(lines)];
+            let mut spans = vec![checkbox];
+            spans.extend(title.spans);
+            spans.push(Span::raw(" ".repeat(pad)));
+            spans.extend(right);
+            let mut lines = vec![Line::from(spans)];
 
             if !t.description.is_empty() {
-                let desc = Line::from(format!("{indent}{}", t.description)).dark_gray();
-                lines.push(desc);
+                for line in format_md(&t.description).lines {
+                    let mut spans = vec![indent.clone()];
+                    spans.extend(line.spans);
+                    lines.push(Line::from(spans).dark_gray());
+                }
             }
 
             ListItem::new(Text::from(lines))
@@ -203,4 +213,134 @@ impl Focusable for TaskList {
     fn unfocus(&mut self) {
         self.focused = false;
     }
+}
+
+fn format_md(markdown: &str) -> Text<'static> {
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+
+    let mut lines: Vec<Line<'static>> = Vec::new();
+    let mut current: Vec<Span<'static>> = Vec::new();
+    let mut styles: Vec<Style> = vec![Style::default()];
+    // None marks a bullet list, Some(n) is an ordered list with its next number
+    let mut lists: Vec<Option<u64>> = Vec::new();
+    let mut quote_depth: usize = 0;
+    let mut in_code_block = false;
+
+    for event in TextMergeStream::new(Parser::new_ext(markdown, options)) {
+        match event {
+            Event::Start(tag) => {
+                let base = current_style(&styles);
+                let style = match &tag {
+                    Tag::Heading { .. } => base.add_modifier(Modifier::BOLD).fg(Color::Cyan),
+                    Tag::Emphasis => base.add_modifier(Modifier::ITALIC),
+                    Tag::Strong => base.add_modifier(Modifier::BOLD),
+                    Tag::Strikethrough => base.add_modifier(Modifier::CROSSED_OUT),
+                    Tag::Link { .. } => base.fg(Color::Blue).add_modifier(Modifier::UNDERLINED),
+                    Tag::CodeBlock(_) => {
+                        in_code_block = true;
+                        base.fg(Color::Green)
+                    }
+                    _ => base,
+                };
+                styles.push(style);
+
+                match tag {
+                    Tag::BlockQuote(_) => quote_depth = quote_depth.saturating_add(1),
+                    Tag::List(start) => lists.push(start),
+                    Tag::Item => {
+                        let indent = "  ".repeat(lists.len().saturating_sub(1));
+                        let marker = match lists.last_mut() {
+                            Some(Some(n)) => {
+                                let marker = format!("{n}. ");
+                                *n = n.saturating_add(1);
+                                marker
+                            }
+                            _ => "• ".to_string(),
+                        };
+                        current.push(Span::styled(format!("{indent}{marker}"), base));
+                    }
+                    _ => {}
+                }
+            }
+
+            Event::End(end) => {
+                styles.pop();
+                match end {
+                    TagEnd::Paragraph | TagEnd::Heading(_) => {
+                        flush(&mut current, &mut lines, quote_depth);
+                        lines.push(Line::default());
+                    }
+                    TagEnd::CodeBlock => {
+                        in_code_block = false;
+                        flush(&mut current, &mut lines, quote_depth);
+                        lines.push(Line::default());
+                    }
+                    TagEnd::Item => flush(&mut current, &mut lines, quote_depth),
+                    TagEnd::BlockQuote(_) => {
+                        flush(&mut current, &mut lines, quote_depth);
+                        quote_depth = quote_depth.saturating_sub(1);
+                    }
+                    TagEnd::List(_) => {
+                        lists.pop();
+                    }
+                    _ => {}
+                }
+            }
+
+            Event::Text(text) => {
+                let style = current_style(&styles);
+                if in_code_block {
+                    // Each source line gets its own row
+                    for line in text.lines() {
+                        current.push(Span::styled(line.to_string(), style));
+                        flush(&mut current, &mut lines, quote_depth);
+                    }
+                } else {
+                    current.push(Span::styled(text.to_string(), style));
+                }
+            }
+
+            Event::Code(code) => {
+                let style = current_style(&styles).fg(Color::Yellow);
+                current.push(Span::styled(code.to_string(), style));
+            }
+
+            Event::SoftBreak => current.push(Span::raw(" ")),
+            Event::HardBreak => flush(&mut current, &mut lines, quote_depth),
+
+            Event::Rule => lines.push(Line::from(Span::styled(
+                "─".repeat(20),
+                Style::default().fg(Color::DarkGray),
+            ))),
+
+            _ => {}
+        }
+    }
+
+    flush(&mut current, &mut lines, quote_depth);
+    while lines.last().is_some_and(|l| l.spans.is_empty()) {
+        lines.pop();
+    }
+
+    Text::from(lines)
+}
+
+fn current_style(styles: &[Style]) -> Style {
+    styles.last().copied().unwrap_or_default()
+}
+
+fn flush(current: &mut Vec<Span<'static>>, lines: &mut Vec<Line<'static>>, quote_depth: usize) {
+    if current.is_empty() {
+        return;
+    }
+    let mut spans = Vec::with_capacity(current.len().saturating_add(1));
+    if quote_depth > 0 {
+        spans.push(Span::styled(
+            "│ ".repeat(quote_depth),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
+    spans.append(current);
+    lines.push(Line::from(spans));
 }
