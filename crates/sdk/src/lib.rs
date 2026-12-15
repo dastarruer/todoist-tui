@@ -5,7 +5,7 @@ pub mod types;
 use crate::{
     command::{Command, CommandArgs},
     error::Result,
-    types::{project::Project, task::Task, user::User},
+    types::{label::Label, project::Project, task::Task, user::User},
 };
 
 use std::{collections::HashMap, num::NonZeroU16, str::FromStr, time::Duration};
@@ -204,6 +204,7 @@ pub struct SyncResponse {
     pub items: Option<Vec<Task>>,
     pub projects: Option<Vec<Project>>,
     pub user: Option<User>,
+    pub labels: Option<Vec<Label>>,
     /// Whether the response is a full sync or an incremental sync.
     #[serde(default)]
     pub full_sync: bool,
@@ -221,6 +222,7 @@ pub enum ResourceType {
     Items,
     Projects,
     User,
+    Labels,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
