@@ -10,7 +10,7 @@ use ratatui::{
     widgets::{Block, List, ListItem, ListState},
 };
 use todoist_sdk::types::{
-    Id,
+    Id, Priority,
     task::{DueDate, DueDateType, Task, TaskDuration, TaskDurationUnit},
 };
 
@@ -81,6 +81,7 @@ impl Component for TaskList {
                 .into_iter()
                 .next()
                 .unwrap_or_default();
+
             let right = t
                 .due
                 .as_ref()
@@ -92,8 +93,20 @@ impl Component for TaskList {
                 .saturating_add(title.width().saturating_add(right_width));
             let pad = inner_width.saturating_sub(used);
 
+            let content_color = match t.priority {
+                Priority::P1 => Color::Red,
+                Priority::P2 => Color::Blue,
+                Priority::P3 => Color::Yellow,
+                Priority::NoPriority => Color::Gray,
+            };
+
             let mut spans = vec![checkbox];
-            spans.extend(title.spans);
+            spans.extend(
+                title
+                    .spans
+                    .into_iter()
+                    .map(|s| s.patch_style(content_color)),
+            );
             spans.push(Span::raw(" ".repeat(pad)));
             spans.extend(right);
             let mut lines = vec![Line::from(spans)];
