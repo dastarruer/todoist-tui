@@ -1,4 +1,4 @@
-use chrono::{Datelike, Local};
+use chrono::{Datelike, Local, NaiveDate};
 use crossterm::event::{KeyCode, KeyEvent};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 use ratatui::{
@@ -11,7 +11,7 @@ use ratatui::{
 };
 use todoist_sdk::types::{
     Id, Priority,
-    task::{DueDate, DueDateType, Task, TaskDuration, TaskDurationUnit},
+    task::{Deadline, DueDate, DueDateType, Task, TaskDuration, TaskDurationUnit},
 };
 
 use crate::{
@@ -85,8 +85,8 @@ impl Component for TaskList {
             let right = t
                 .due
                 .as_ref()
-                .and_then(|d| due_date_span(d, t.duration).ok());
-            let right_width = right.as_ref().map_or(0, Span::width);
+                .and_then(|d| right_line(d, t.duration, t.deadline.as_ref()).ok());
+            let right_width = right.as_ref().map_or(0, Line::width);
 
             let used = checkbox
                 .width()
@@ -108,7 +108,7 @@ impl Component for TaskList {
                     .map(|s| s.patch_style(content_color)),
             );
             spans.push(Span::raw(" ".repeat(pad)));
-            spans.extend(right);
+            spans.extend(right.map(|line| line.spans).unwrap_or_default());
             let mut lines = vec![Line::from(spans)];
 
             if !t.description.is_empty() {
@@ -313,46 +313,71 @@ fn flush(current: &mut Vec<Span<'static>>, lines: &mut Vec<Line<'static>>, quote
     lines.push(Line::from(spans));
 }
 
-fn due_date_span(
+fn right_line(
     due: &DueDate,
     duration: Option<TaskDuration>,
-) -> color_eyre::Result<Span<'static>> {
-    // 'Yesterday' is the longest possible date string that can be returned
-    let max_width = "Yesterday".cell_width();
+    deadline: Option<&Deadline>,
+) -> color_eyre::Result<Line<'static>> {
+    // '▦ Yesterday' is the longest possible date string that can be returned
+    let max_date_width = "▦ Yesterday".cell_width();
 
-    let date = match due.to_datetime()? {
+    let due = match due.to_datetime()? {
         DueDateType::FullDay(d) => d,
         DueDateType::FloatingDateTime(dt) => dt.date(),
         DueDateType::DateTimeTimezone(dt) => dt.with_timezone(&Local).date_naive(),
     };
-    let today = Local::now().date_naive();
-    let days = date
-        .num_days_from_ce()
-        .saturating_sub(today.num_days_from_ce());
+    let (due, due_color) = to_nl_date_span(due);
+    let due = format!(" ▦ {due}"); // leave space for deadline
 
-    let (due, color) = match days {
-        0 => (String::from("Today"), Color::Green),
-        1 => (String::from("Tomorrow"), Color::Yellow),
-        -1 => (String::from("Yesterday"), Color::Red),
-        d if d < -1 => (date.format("%b %-d").to_string(), Color::Red), // overdue
-        2..=6 => (date.format("%A").to_string(), Color::LightMagenta),
-        _ => (date.format("%b %-d").to_string(), Color::Gray),
-    };
-
+    let taken = due.cell_width();
     let duration = duration.map_or_else(String::new, |d| {
         let unit = match d.unit {
             TaskDurationUnit::Minute => "m",
             TaskDurationUnit::Day => "d",
         };
         format!(
-            "{}{unit} ·{}",
+            "⧗ {}{unit} ·{}",
             d.amount,
-            " ".repeat(usize::from(max_width.saturating_sub(due.cell_width())))
+            " ".repeat(usize::from(max_date_width.saturating_sub(taken)))
         )
     });
 
-    Ok(Span::styled(
-        format!("{duration}{due}"),
-        Style::default().fg(color).add_modifier(Modifier::ITALIC),
-    ))
+    let taken = due.cell_width();
+    let (deadline, deadline_color) = deadline.map_or_else(
+        || (String::new(), Color::Black),
+        |d| {
+            let (deadline, color) = to_nl_date_span(d.date);
+            let deadline = format!(
+                "⚑ {deadline} ·{}",
+                " ".repeat(usize::from(max_date_width.saturating_sub(taken)))
+            );
+            (deadline, color)
+        },
+    );
+
+    Ok(Line::from(vec![
+        Span::styled(deadline, Style::default().fg(deadline_color)),
+        Span::styled(
+            format!(" {duration}{due}"),
+            Style::default()
+                .fg(due_color)
+                .add_modifier(Modifier::ITALIC),
+        ),
+    ]))
+}
+
+fn to_nl_date_span(date: NaiveDate) -> (String, Color) {
+    let today = Local::now().date_naive();
+    let days = date
+        .num_days_from_ce()
+        .saturating_sub(today.num_days_from_ce());
+
+    match days {
+        0 => (String::from("Today"), Color::Green),
+        1 => (String::from("Tomorrow"), Color::Yellow),
+        -1 => (String::from("Yesterday"), Color::Red),
+        d if d < -1 => (date.format("%b %-d").to_string(), Color::Red), // overdue
+        2..=6 => (date.format("%A").to_string(), Color::LightMagenta),
+        _ => (date.format("%b %-d").to_string(), Color::Gray),
+    }
 }
