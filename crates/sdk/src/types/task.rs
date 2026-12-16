@@ -66,6 +66,10 @@ pub struct Task {
     pub is_collapsed: bool,
     /// The task's labels (a list of names that may
     /// represent either personal or shared labels).
+    ///
+    /// Because of how the Todoist API works, you will have to fetch the user's
+    /// list of labels and manually map these names onto the labels' if you
+    /// want to do anything more complex than displaying a task's labels.
     #[serde(default)]
     #[builder(default)]
     pub labels: Vec<String>,
