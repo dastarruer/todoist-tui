@@ -75,7 +75,14 @@ impl Component for TaskList {
         let inner_width = usize::from(area.width).saturating_sub(3); // minus borders + some left padding
 
         let items = self.visible_tasks().into_iter().map(|t| {
-            let checkbox = Span::raw("[ ] ");
+            let priority_color = match t.priority {
+                Priority::P1 => Color::Red,
+                Priority::P2 => Color::Blue,
+                Priority::P3 => Color::Yellow,
+                Priority::NoPriority => Color::Gray,
+            };
+
+            let checkbox = Span::from("[ ] ").fg(priority_color);
             let indent = Span::raw(" ".repeat(checkbox.width()));
 
             // Titles are one line, so keep only the first Line
@@ -96,19 +103,12 @@ impl Component for TaskList {
                 .saturating_add(title.width().saturating_add(right_width));
             let pad = inner_width.saturating_sub(used);
 
-            let content_color = match t.priority {
-                Priority::P1 => Color::Red,
-                Priority::P2 => Color::Blue,
-                Priority::P3 => Color::Yellow,
-                Priority::NoPriority => Color::Gray,
-            };
-
             let mut spans = vec![checkbox];
             spans.extend(
                 title
                     .spans
                     .into_iter()
-                    .map(|s| s.patch_style(content_color)),
+                    .map(|s| s.patch_style(priority_color)),
             );
             spans.push(Span::raw(" ".repeat(pad)));
             spans.extend(right.map(|line| line.spans).unwrap_or_default());
@@ -118,8 +118,12 @@ impl Component for TaskList {
             if !t.description.is_empty() {
                 for line in format_md(&t.description).lines {
                     let mut spans = vec![indent.clone()];
-                    spans.extend(line.spans);
-                    lines.push(Line::from(spans).dark_gray());
+                    spans.extend(
+                        line.spans
+                            .into_iter()
+                            .map(|s| s.style(Style::default().dark_gray().bold().italic())),
+                    );
+                    lines.push(Line::from(spans));
                 }
             }
 
@@ -159,7 +163,7 @@ impl Component for TaskList {
         });
 
         let highlight = if self.focused {
-            Style::new().black().bg(Color::DarkGray).fg(Color::White)
+            Style::new().bg(Color::DarkGray)
         } else {
             Style::default()
         };
@@ -355,7 +359,7 @@ fn right_line(
     deadline: Option<&Deadline>,
 ) -> color_eyre::Result<Line<'static>> {
     // '▦ Yesterday' is the longest possible date string that can be returned
-    let max_date_width = "▦ Yesterday".cell_width();
+    let max_date_width = "Yesterday".cell_width();
 
     let due = match due.to_datetime()? {
         DueDateType::FullDay(d) => d,
@@ -363,7 +367,7 @@ fn right_line(
         DueDateType::DateTimeTimezone(dt) => dt.with_timezone(&Local).date_naive(),
     };
     let (due, due_color) = to_nl_date_span(due);
-    let due = format!(" ▦ {due}"); // leave space for deadline
+    let due = format!(" {due}"); // leading space for deadline
 
     let taken = due.cell_width();
     let duration = duration.map_or_else(String::new, |d| {
@@ -372,7 +376,7 @@ fn right_line(
             TaskDurationUnit::Day => "d",
         };
         format!(
-            "⧗ {}{unit} ·{}",
+            "{}{unit} ·{}",
             d.amount,
             " ".repeat(usize::from(max_date_width.saturating_sub(taken)))
         )
@@ -384,7 +388,7 @@ fn right_line(
         |d| {
             let (deadline, color) = to_nl_date_span(d.date);
             let deadline = format!(
-                "⚑ {deadline} ·{}",
+                "deadline {deadline} ·{}",
                 " ".repeat(usize::from(max_date_width.saturating_sub(taken)))
             );
             (deadline, color)
@@ -392,7 +396,12 @@ fn right_line(
     );
 
     Ok(Line::from(vec![
-        Span::styled(deadline, Style::default().fg(deadline_color)),
+        Span::styled(
+            deadline,
+            Style::default()
+                .fg(deadline_color)
+                .add_modifier(Modifier::ITALIC),
+        ),
         Span::styled(
             format!(" {duration}{due}"),
             Style::default()
