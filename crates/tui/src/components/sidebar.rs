@@ -7,12 +7,11 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, List, ListItem, ListState},
 };
-use todoist_sdk::types::Color as TodoistColor;
 use todoist_sdk::types::project::Project;
 
 use crate::{
     action::Action,
-    components::{Component, Focusable, KeyHint, ScrollStep, ScrollableList},
+    components::{Component, Focusable, KeyHint, ScrollStep, ScrollableList, to_tui_color},
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -388,25 +387,5 @@ impl Focusable for Sidebar {
 
     fn unfocus(&mut self) {
         self.focused = false;
-    }
-}
-
-fn to_tui_color(c: &TodoistColor) -> Color {
-    match c {
-        TodoistColor::BerryRed => Color::Red,
-        TodoistColor::Red | TodoistColor::Salmon | TodoistColor::Taupe => Color::LightRed,
-        TodoistColor::Orange => Color::LightYellow,
-        TodoistColor::Yellow => Color::Yellow,
-        TodoistColor::OliveGreen | TodoistColor::Green => Color::Green,
-        TodoistColor::LimeGreen => Color::LightGreen,
-        TodoistColor::MintGreen => Color::LightCyan,
-        TodoistColor::Teal => Color::Cyan,
-        TodoistColor::SkyBlue | TodoistColor::LightBlue => Color::LightBlue,
-        TodoistColor::Blue => Color::Blue,
-        TodoistColor::Grape | TodoistColor::Violet => Color::Magenta,
-        TodoistColor::Lavender | TodoistColor::Magenta => Color::LightMagenta,
-        TodoistColor::Charcoal => Color::DarkGray,
-        TodoistColor::Grey => Color::Gray,
-        &_ => unreachable!(),
     }
 }

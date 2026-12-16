@@ -1,5 +1,6 @@
 use crossterm::event::KeyEvent;
-use ratatui::{Frame, layout::Rect, widgets::ListState};
+use ratatui::{Frame, layout::Rect, style::Color, widgets::ListState};
+use todoist_sdk::types::Color as TodoistColor;
 
 use crate::action::Action;
 
@@ -83,6 +84,26 @@ pub trait ScrollableList: Component {
 pub trait Focusable: Component {
     fn focus(&mut self);
     fn unfocus(&mut self);
+}
+
+pub fn to_tui_color(c: &TodoistColor) -> Color {
+    match c {
+        TodoistColor::BerryRed => Color::Red,
+        TodoistColor::Red | TodoistColor::Salmon | TodoistColor::Taupe => Color::LightRed,
+        TodoistColor::Orange => Color::LightYellow,
+        TodoistColor::Yellow => Color::Yellow,
+        TodoistColor::OliveGreen | TodoistColor::Green => Color::Green,
+        TodoistColor::LimeGreen => Color::LightGreen,
+        TodoistColor::MintGreen => Color::LightCyan,
+        TodoistColor::Teal => Color::Cyan,
+        TodoistColor::SkyBlue | TodoistColor::LightBlue => Color::LightBlue,
+        TodoistColor::Blue => Color::Blue,
+        TodoistColor::Grape | TodoistColor::Violet => Color::Magenta,
+        TodoistColor::Lavender | TodoistColor::Magenta => Color::LightMagenta,
+        TodoistColor::Charcoal => Color::DarkGray,
+        TodoistColor::Grey => Color::Gray,
+        &_ => unreachable!(),
+    }
 }
 
 #[cfg(test)]

@@ -11,12 +11,13 @@ use ratatui::{
 };
 use todoist_sdk::types::{
     Id, Priority,
+    label::Label,
     task::{Deadline, DueDate, DueDateType, Task, TaskDuration, TaskDurationUnit},
 };
 
 use crate::{
     action::Action,
-    components::{Component, Focusable, KeyHint, ScrollableList},
+    components::{Component, Focusable, KeyHint, ScrollableList, to_tui_color},
 };
 
 #[derive(Debug, Clone)]
@@ -40,17 +41,19 @@ pub struct TaskList {
     pub focused: bool,
     pub tasks: Vec<Task>,
     pub filter: Filter,
+    labels: Vec<Label>,
     state: ListState,
 }
 
 impl TaskList {
-    pub fn new(tasks: Vec<Task>, filter: Filter) -> Self {
+    pub fn new(tasks: Vec<Task>, filter: Filter, labels: Vec<Label>) -> Self {
         let state = ListState::default().with_selected(Some(0));
         let focused = true;
         Self {
             focused,
             tasks,
             filter,
+            labels,
             state,
         }
     }
@@ -109,6 +112,7 @@ impl Component for TaskList {
             );
             spans.push(Span::raw(" ".repeat(pad)));
             spans.extend(right.map(|line| line.spans).unwrap_or_default());
+
             let mut lines = vec![Line::from(spans)];
 
             if !t.description.is_empty() {
@@ -117,6 +121,38 @@ impl Component for TaskList {
                     spans.extend(line.spans);
                     lines.push(Line::from(spans).dark_gray());
                 }
+            }
+
+            if !t.labels.is_empty() {
+                let mut labels = t
+                    .labels
+                    .iter()
+                    .map(|l| {
+                        self.labels
+                            .iter()
+                            .find(|label| l == &label.name)
+                            .expect("task label should exist")
+                    })
+                    .collect::<Vec<&Label>>();
+                labels.sort_by_key(|l| l.order_key.as_ref());
+
+                let mut spans = vec![indent.clone()];
+                let mut first = true;
+                for label in labels {
+                    if first {
+                        first = false;
+                    } else {
+                        spans.push(Span::raw(", ").dark_gray());
+                    }
+
+                    spans.push(
+                        Span::from(format!("@{}", label.name))
+                            .fg(to_tui_color(&label.color))
+                            .add_modifier(Modifier::ITALIC),
+                    );
+                }
+
+                lines.push(Line::from(spans).dark_gray());
             }
 
             ListItem::new(Text::from(lines))

@@ -55,6 +55,7 @@ impl App<'_> {
                 ResourceType::Items,
                 ResourceType::Projects,
                 ResourceType::User,
+                ResourceType::Labels,
             ])
             .await?;
 
@@ -62,6 +63,7 @@ impl App<'_> {
             .user
             .ok_or_eyre("user not available on Todoist backend")?;
         let tasks = resp.items.unwrap_or_default();
+        let labels = resp.labels.unwrap_or_default();
         let projects = resp
             .projects
             .expect("projects should contain at least an Inbox project");
@@ -75,7 +77,7 @@ impl App<'_> {
 
         let hints = KeybindHints::new();
         let sidebar = Sidebar::new(projects);
-        let task_list = TaskList::new(tasks, Filter::Project(inbox_id.clone()));
+        let task_list = TaskList::new(tasks, Filter::Project(inbox_id.clone()), labels);
 
         let mut app = Self {
             focus: Focus::TaskList,
