@@ -354,8 +354,12 @@ impl ScrollableList for Sidebar {
         self.rows().len()
     }
 
-    fn list_state(&mut self) -> &mut ListState {
-        &mut self.state
+    fn selected(&self) -> Option<usize> {
+        self.state.selected()
+    }
+
+    fn select(&mut self, index: Option<usize>) {
+        self.state.select(index);
     }
 
     fn step(&self, from: Option<usize>, step: ScrollStep, len: usize) -> usize {

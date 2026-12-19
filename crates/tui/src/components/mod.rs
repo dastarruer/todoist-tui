@@ -1,5 +1,5 @@
 use crossterm::event::KeyEvent;
-use ratatui::{Frame, layout::Rect, style::Color, widgets::ListState};
+use ratatui::{Frame, layout::Rect, style::Color};
 use todoist_sdk::types::Color as TodoistColor;
 
 use crate::action::Action;
@@ -37,7 +37,8 @@ pub enum ScrollStep {
 
 pub trait ScrollableList: Component {
     fn item_count(&self) -> usize;
-    fn list_state(&mut self) -> &mut ListState;
+    fn selected(&self) -> Option<usize>;
+    fn select(&mut self, index: Option<usize>);
 
     fn scroll_up(&mut self) {
         let len = self.item_count();
@@ -45,9 +46,8 @@ pub trait ScrollableList: Component {
             return;
         }
 
-        let selected = self.list_state().selected();
-        let i = self.step(selected, ScrollStep::Backward, len);
-        self.list_state().select(Some(i));
+        let i = self.step(self.selected(), ScrollStep::Backward, len);
+        self.select(Some(i));
     }
 
     fn scroll_down(&mut self) {
@@ -56,27 +56,22 @@ pub trait ScrollableList: Component {
             return;
         }
 
-        let selected = self.list_state().selected();
-        let i = self.step(selected, ScrollStep::Forward, len);
-        self.list_state().select(Some(i));
+        let i = self.step(self.selected(), ScrollStep::Forward, len);
+        self.select(Some(i));
     }
 
     fn step(&self, from: Option<usize>, step: ScrollStep, len: usize) -> usize {
         match step {
-            ScrollStep::Forward => {
-                match from {
-                    Some(i) if i.saturating_add(1) >= len => 0, // wrap to top
-                    Some(i) => i.saturating_add(1),
-                    None => 0,
-                }
-            }
-            ScrollStep::Backward => {
-                match from {
-                    Some(0) => len.saturating_sub(1), // wrap to bottom
-                    Some(i) => i.saturating_sub(1),
-                    None => 0,
-                }
-            }
+            ScrollStep::Forward => match from {
+                Some(i) if i.saturating_add(1) >= len => 0, // wrap to top
+                Some(i) => i.saturating_add(1),
+                None => 0,
+            },
+            ScrollStep::Backward => match from {
+                Some(0) => len.saturating_sub(1), // wrap to bottom
+                Some(i) => i.saturating_sub(1),
+                None => 0,
+            },
         }
     }
 }
@@ -108,6 +103,7 @@ pub fn to_tui_color(c: &TodoistColor) -> Color {
 
 #[cfg(test)]
 mod tests {
+    use ratatui::widgets::ListState;
     use todoist_sdk::types::task::Task;
 
     use super::*;
@@ -150,8 +146,12 @@ mod tests {
             self.items.len()
         }
 
-        fn list_state(&mut self) -> &mut ListState {
-            &mut self.state
+        fn selected(&self) -> Option<usize> {
+            self.state.selected()
+        }
+
+        fn select(&mut self, index: Option<usize>) {
+            self.state.select(index);
         }
     }
 
