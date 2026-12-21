@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::types::{Color, Id};
 
 #[derive(
-    Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Builder,
+    Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Builder, Hash,
 )]
 #[allow(clippy::struct_excessive_bools)]
 pub struct Label {

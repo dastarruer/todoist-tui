@@ -85,7 +85,7 @@ impl Deref for Id {
 }
 
 /// Represents a user ID string, which is used to identify users.
-#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Uid(String);
 
 impl Uid {
@@ -123,7 +123,9 @@ impl From<&str> for Uid {
 ///
 /// See the [official Todoist API docs](https://developer.todoist.com/api/v1/#tag/Colors)
 /// for more info.
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Deserialize, Serialize, Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash,
+)]
 #[non_exhaustive]
 #[serde(rename_all = "snake_case")]
 pub enum Color {

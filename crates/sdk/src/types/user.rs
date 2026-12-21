@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_aux::prelude::*;
 use serde_repr::{Deserialize_repr, Serialize_repr};
 
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct User {
     /// The default time in minutes for automatic reminders set whenever a due date is specified for a task.
@@ -142,7 +142,7 @@ pub struct User {
 }
 
 /// Usage quota for AI-powered features (capture sessions, ramble sessions).
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UsageQuota {
     pub current_count: u32,
     pub limit: u32,
@@ -151,7 +151,7 @@ pub struct UsageQuota {
     pub reset_date: String,
 }
 
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UserStatus {
     /// Contains the message of the status.
     pub message: String,
@@ -164,25 +164,25 @@ pub struct UserStatus {
     pub effects: Option<StatusEffects>,
 }
 
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StatusEffects {
     #[serde(default)]
     pub pause_notifications: Option<PauseNotifications>,
 }
 
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PauseNotifications {
     pub scope: StatusScope,
 }
 
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StatusScope {
     /// Only `"all"` appears in the sample, so other modes are unknown.
     pub mode: String,
 }
 
 /// Internal feature flags and settings associated with the user.
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct UserFeatures {
     /// Whether the user has enabled beta features.
@@ -204,7 +204,7 @@ pub struct UserFeatures {
 }
 
 /// Information regarding the device assigned to receive urgent reminder notifications.
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UrgentReminderDevice {
     /// Platform of the device (`ios` or `android`).
     pub device_platform: String,
@@ -218,7 +218,7 @@ pub struct UrgentReminderDevice {
 }
 
 /// Timezone details for the user.
-#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TzUserInfo {
     /// Timezone identifier string (e.g., `America/New_York`).
     pub timezone: String,
@@ -233,7 +233,7 @@ pub struct TzUserInfo {
 }
 
 #[derive(
-    Deserialize_repr, Serialize_repr, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord,
+    Deserialize_repr, Serialize_repr, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash,
 )]
 #[repr(usize)]
 pub enum DateFormat {
@@ -243,7 +243,7 @@ pub enum DateFormat {
 }
 
 #[derive(
-    Deserialize_repr, Serialize_repr, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord,
+    Deserialize_repr, Serialize_repr, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash,
 )]
 #[repr(usize)]
 pub enum Day {

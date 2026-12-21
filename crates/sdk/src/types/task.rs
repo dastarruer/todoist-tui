@@ -1,4 +1,4 @@
-use std::{num::NonZeroU32, str::FromStr};
+use std::{hash::Hash, num::NonZeroU32, str::FromStr};
 
 use bon::Builder;
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
@@ -12,7 +12,7 @@ use crate::{
 };
 
 #[derive(
-    Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Builder,
+    Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Builder, Hash,
 )]
 pub struct Task {
     /// The ID of the task.
@@ -111,13 +111,13 @@ pub struct Task {
     pub duration: Option<TaskDuration>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TaskDuration {
     pub amount: NonZeroU32,
     pub unit: TaskDurationUnit,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum TaskDurationUnit {
     Minute,
@@ -226,9 +226,15 @@ impl Ord for DueDate {
     }
 }
 
+impl Hash for DueDate {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.sort_key().hash(state);
+    }
+}
+
 /// Ordering key for `DueDate`. Dates are compared by the calendar date and
 /// time they resolve to, not by their display string or formatting.
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum DueSortKey<'a> {
     /// Resolved date, with `None` for all-day dates. Declared first so that
     /// resolved dates sort before unparseable ones.
@@ -237,7 +243,7 @@ enum DueSortKey<'a> {
     Unresolved(&'a str),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DueDateType {
     /// Derived from a `YYYY-MM-DD` date string.
     FullDay(NaiveDate),
@@ -274,7 +280,7 @@ impl DueDateType {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Deadline {
     #[serde(with = "deadline_time_format")]
     pub date: NaiveDate,
