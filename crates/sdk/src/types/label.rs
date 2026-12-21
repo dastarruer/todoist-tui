@@ -9,20 +9,30 @@ use crate::types::{Color, Id};
 #[allow(clippy::struct_excessive_bools)]
 pub struct Label {
     /// The ID of the label.
+    #[serde(default)]
+    #[builder(into, default)]
     pub id: Id,
     /// The name of the label.
+    #[builder(into)]
     pub name: String,
     /// The color of the label icon.
+    #[builder(default)]
     pub color: Color,
     /// Label’s order in the label list (a number, where the smallest value
     /// should place the label at the top).
+    #[serde(default)]
+    #[builder(default)]
     pub item_order: i32,
     /// Label’s fractional-indexing order key: labels sort by comparing keys
     /// lexicographically. May be `None` for accounts not yet migrated.
     pub order_key: Option<String>,
     /// Whether the label is marked as deleted.
+    #[serde(default)]
+    #[builder(default)]
     pub is_deleted: bool,
     /// Whether the label is a favorite.
+    #[serde(default)]
+    #[builder(default)]
     pub is_favorite: bool,
 }
 

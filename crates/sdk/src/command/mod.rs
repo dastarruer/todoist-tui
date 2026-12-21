@@ -1,5 +1,6 @@
 #![allow(clippy::duplicated_attributes)]
 
+pub mod comments;
 pub mod label;
 pub mod project;
 pub mod task;

@@ -327,7 +327,7 @@ mod test {
             has_password: true,
             id: String::from("2671355"),
             image_id: String::from("d160009dfd52b991030d55227003450f"),
-            inbox_project_id: String::from("6X7fqH39MwjmwV4q"),
+            inbox_project_id: Id::from("6X7fqH39MwjmwV4q"),
             is_premium: true,
             joined_at: String::from("2015-07-31T18:32:06.000000Z"),
             karma: 37504,
