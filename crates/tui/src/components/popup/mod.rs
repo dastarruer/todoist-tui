@@ -40,7 +40,7 @@ impl Component for Popup<'_> {
         }
     }
 
-    fn draw(&self, frame: &mut Frame, area: Rect) {
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
         match self {
             Self::AddTask(p) => p.draw(frame, area),
             Self::EditTask(p) => p.draw(frame, area),
@@ -109,7 +109,7 @@ impl TaskForm<'_> {
 
 impl Component for TaskForm<'_> {
     #[allow(clippy::indexing_slicing)]
-    fn draw(&self, frame: &mut Frame, area: Rect) {
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Percentage(40), Constraint::Percentage(60)])

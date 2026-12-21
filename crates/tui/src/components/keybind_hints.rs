@@ -53,7 +53,7 @@ impl KeybindHints {
 }
 
 impl Component for KeybindHints {
-    fn draw(&self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) {
+    fn draw(&mut self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) {
         if self.hidden {
             return;
         }

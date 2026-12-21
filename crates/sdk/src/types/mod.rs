@@ -11,7 +11,17 @@ use uuid::Uuid;
 
 /// The priority of a task.
 #[derive(
-    Deserialize_repr, Serialize_repr, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash,
+    Deserialize_repr,
+    Serialize_repr,
+    Debug,
+    Default,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
 )]
 #[repr(u8)]
 pub enum Priority {

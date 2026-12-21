@@ -55,7 +55,7 @@ impl EditTaskPopup<'_> {
 
 impl Component for EditTaskPopup<'_> {
     #[allow(clippy::indexing_slicing)]
-    fn draw(&self, frame: &mut Frame, area: Rect) {
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
         let area = area.centered(Constraint::Max(50), Constraint::Max(10));
         frame.render_widget(Clear, area);
 

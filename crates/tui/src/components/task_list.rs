@@ -1,17 +1,19 @@
+use std::collections::HashMap;
+
 use chrono::{Datelike, Local, NaiveDate};
 use crossterm::event::{KeyCode, KeyEvent};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 use ratatui::{
     Frame,
-    layout::{Constraint, Rect},
+    layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style, Stylize},
     text::{Line, Span, Text},
-    widgets::{Block, Cell, Row, Table, TableState},
+    widgets::{Block, Cell, Paragraph, Row, Table, TableState, Tabs, Wrap},
 };
 use todoist_sdk::types::{
     Id, Priority,
     label::Label,
-    task::{DueDate, DueDateType, Task, TaskDurationUnit},
+    task::{DueDate, Task, TaskDurationUnit},
 };
 
 use crate::{
@@ -19,7 +21,7 @@ use crate::{
     components::{Component, Focusable, KeyHint, ScrollableList, to_tui_color},
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub enum Filter {
     Today,
     Project(Id),
@@ -39,26 +41,40 @@ impl Filter {
 pub struct TaskList {
     pub focused: bool,
     pub tasks: Vec<Task>,
-    pub filter: Filter,
+    filter: Filter,
     labels: Vec<Label>,
-    state: TableState,
+    state: HashMap<Filter, TableState>,
+    details: TaskDetails,
 }
 
 impl TaskList {
     pub fn new(tasks: Vec<Task>, filter: Filter, labels: Vec<Label>) -> Self {
-        let state = TableState::default().with_selected(Some(0));
+        let state = HashMap::new();
         let focused = true;
-        Self {
+        let details = TaskDetails::new(tasks.first().cloned());
+
+        let mut list = Self {
             focused,
             tasks,
-            filter,
+            filter: filter.clone(),
             labels,
             state,
-        }
+            details,
+        };
+
+        list.set_filter(filter);
+        list
+    }
+
+    pub fn set_filter(&mut self, filter: Filter) {
+        self.state
+            .entry(filter.clone())
+            .or_insert_with(|| TableState::default().with_selected(Some(0)));
+        self.filter = filter;
     }
 
     pub fn focused_task(&self) -> Option<&Task> {
-        self.visible_tasks().get(self.state.selected()?).copied()
+        self.visible_tasks().get(self.selected()?).copied()
     }
 
     fn visible_tasks(&self) -> Vec<&Task> {
@@ -68,87 +84,22 @@ impl TaskList {
             .collect()
     }
 
-    fn convert_task_to_row(&self, t: &Task) -> Row<'_> {
-        let priority_color = match &t.priority {
-            Priority::P1 => Color::Red,
-            Priority::P2 => Color::Yellow,
-            Priority::P3 => Color::Blue,
-            Priority::NoPriority => Color::Gray,
-        };
-
-        let checkbox = Span::from("☐").fg(priority_color);
-        let title = format_md(&t.content)
-            .lines
-            .into_iter()
-            .next()
-            .expect("title should have at least one line");
-
-        let mut labels: Vec<&Label> = t
-            .labels
-            .iter()
-            .map(|l| {
-                self.labels
-                    .iter()
-                    .find(|label| &label.name == l)
-                    .expect("list of user labels should contain label from task")
-            })
-            .collect();
-        labels.sort_by_key(|label| label.order_key.as_ref());
-        let labels = labels.into_iter().enumerate().map(|(i, l)| {
-            let sep = if i < t.labels.len().saturating_sub(1) {
-                ", "
-            } else {
-                ""
-            };
-
-            Span::from(format!("@{}{sep}", l.name))
-                .style(Style::default().fg(to_tui_color(&l.color)))
-        });
-
-        let mut first_cell = Line::from(vec![checkbox, Span::raw(" ")]);
-        first_cell.extend(title.spans);
-        first_cell.push_span(Span::raw(" "));
-        first_cell.extend(labels);
-
-        let due_cell = t.due.as_ref().map_or_else(Span::default, |d: &DueDate| {
-            let due = match d.to_datetime().expect("due should be a valid date") {
-                DueDateType::FullDay(d) => d,
-                DueDateType::FloatingDateTime(dt) => dt.date(),
-                DueDateType::DateTimeTimezone(dt) => dt.with_timezone(&Local).date_naive(),
-            };
-
-            let (due, color) = to_natural_language_string(due);
-            Span::from(format!("◷ {due}")).fg(color)
-        });
-
-        let duration_cell = t.duration.map_or_else(Span::default, |d| {
-            let unit = match d.unit {
-                TaskDurationUnit::Minute => "m",
-                TaskDurationUnit::Day => "d",
-            };
-            let string = format!("⧗ {}{unit}", d.amount);
-
-            if let Some(color) = due_cell.style.fg {
-                Span::from(string).fg(color)
-            } else {
-                Span::from(string)
-            }
-        });
-
-        Row::new([
-            Cell::from(first_cell),
-            Cell::from(due_cell),
-            Cell::from(duration_cell),
-        ])
+    fn state(&mut self) -> &mut TableState {
+        self.state
+            .get_mut(&self.filter)
+            .expect("at least one list should be visible at all times")
     }
 }
 
 impl Component for TaskList {
-    fn draw(&self, frame: &mut Frame, area: Rect) {
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
+        let [list_area, details_area] =
+            Layout::vertical([Constraint::Percentage(60), Constraint::Fill(1)]).areas(area);
+
         let rows = self
             .visible_tasks()
             .into_iter()
-            .map(|t| self.convert_task_to_row(t));
+            .map(|t| convert_task_to_row(t, &self.labels));
 
         let highlight = if self.focused {
             Style::new().bg(Color::DarkGray)
@@ -168,7 +119,12 @@ impl Component for TaskList {
         .highlight_symbol("> ")
         .row_highlight_style(highlight);
 
-        frame.render_stateful_widget(table, area, &mut self.state.clone());
+        if self.focused && self.selected().is_some() {
+            frame.render_stateful_widget(table, list_area, self.state());
+            self.details.draw(frame, details_area);
+        } else {
+            frame.render_stateful_widget(table, area, self.state());
+        }
     }
 
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
@@ -204,11 +160,26 @@ impl ScrollableList for TaskList {
     }
 
     fn selected(&self) -> Option<usize> {
-        self.state.selected()
+        self.state
+            .get(&self.filter)
+            .expect("at least one list should be visible at all times")
+            .selected()
     }
 
     fn select(&mut self, index: Option<usize>) {
-        self.state.select(index);
+        self.state
+            .get_mut(&self.filter)
+            .expect("at least one list should be visible at all times")
+            .select(index);
+        self.details.task = Some(
+            self.tasks
+                .get(
+                    self.selected()
+                        .expect("at least something should be selected"),
+                )
+                .expect("task should exist")
+                .clone(),
+        );
     }
 }
 
@@ -219,6 +190,149 @@ impl Focusable for TaskList {
 
     fn unfocus(&mut self) {
         self.focused = false;
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum DetailsTab {
+    #[default]
+    Description,
+    Comments,
+}
+
+impl DetailsTab {
+    const fn toggle(&mut self) {
+        *self = match self {
+            Self::Description => Self::Comments,
+            Self::Comments => Self::Description,
+        };
+    }
+
+    const fn index(self) -> usize {
+        match self {
+            Self::Description => 0,
+            Self::Comments => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct TaskDetails {
+    task: Option<Task>,
+    tab: DetailsTab,
+}
+
+impl TaskDetails {
+    fn new(task: Option<Task>) -> Self {
+        Self {
+            task,
+            ..Default::default()
+        }
+    }
+}
+
+impl Component for TaskDetails {
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
+        let task = self
+            .task
+            .as_ref()
+            .expect("task to display details of should be provided");
+
+        // TODO: Show the actual names of these
+        let project = Span::from(&*task.project_id);
+        let section = task
+            .section_id
+            .as_ref()
+            .map_or_else(Span::default, |i| Span::from(&**i));
+        let due = task.due.as_ref().map_or_else(Span::default, |d| {
+            let (string, color) = to_natural_language_string(
+                d.to_datetime()
+                    .expect("due should be a valid date")
+                    .to_naive_date(),
+            );
+            Span::from(string).fg(color)
+        });
+        let priority = match task.priority {
+            Priority::P1 => "P1",
+            Priority::P2 => "P2",
+            Priority::P3 => "P3",
+            Priority::NoPriority => "P4",
+        };
+        let priority = Span::from(priority).fg(priority_color(task.priority));
+
+        // TODO: Apply configured label colors as well
+        let labels = Line::from(
+            task.labels
+                .iter()
+                .map(|name| Span::from(name.clone()))
+                .collect::<Vec<Span<'static>>>(),
+        );
+
+        let detail_rows = [
+            Row::new(vec![Cell::from(Span::from("Project")), Cell::from(project)]),
+            Row::new(vec![Cell::from(Span::from("Section")), Cell::from(section)]),
+            Row::new(vec![Cell::from(Span::from("Due")), Cell::from(due)]),
+            Row::new(vec![
+                Cell::from(Span::from("Priority")),
+                Cell::from(priority),
+            ]),
+            Row::new(vec![Cell::from(Span::from("Labels")), Cell::from(labels)]),
+        ];
+
+        let block = Block::bordered();
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+
+        let [title_area, details_area] =
+            Layout::vertical([Constraint::Length(2), Constraint::Fill(1)]).areas(inner);
+
+        let [details_area, _spacer, desc_comments_area] = Layout::vertical([
+            Constraint::Length(
+                u16::try_from(detail_rows.len())
+                    .expect("number of detail rows should be a valid u16"),
+            ),
+            Constraint::Length(1),
+            Constraint::Fill(1),
+        ])
+        .areas(details_area);
+
+        let title = Paragraph::new(format_md(&task.content).add_modifier(Modifier::BOLD))
+            .wrap(Wrap { trim: false });
+        frame.render_widget(title, title_area);
+
+        let [tabs_area, content_area] =
+            Layout::vertical([Constraint::Length(1), Constraint::Fill(1)])
+                .areas(desc_comments_area);
+
+        let tabs = Tabs::new(vec!["Description", "Comments"])
+            .select(self.tab.index())
+            .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
+        frame.render_widget(tabs, tabs_area);
+
+        match self.tab {
+            DetailsTab::Description => {
+                let desc = Paragraph::new(format_md(&task.description)).wrap(Wrap { trim: false });
+                frame.render_widget(desc, content_area);
+            }
+            DetailsTab::Comments => {
+                // comment support is not part of the sdk as of now
+                todo!()
+            }
+        }
+
+        let table = Table::new(
+            detail_rows,
+            [Constraint::Percentage(50), Constraint::Percentage(50)],
+        );
+        frame.render_widget(table, details_area);
+    }
+
+    fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
+        None
+    }
+
+    fn keybinds(&self) -> Vec<KeyHint> {
+        Vec::new()
     }
 }
 
@@ -374,4 +488,80 @@ fn format_month_day(date: NaiveDate, today: NaiveDate) -> String {
     } else {
         date.format("%b %-d, %Y").to_string()
     }
+}
+
+const fn priority_color(priority: Priority) -> Color {
+    match priority {
+        Priority::P1 => Color::Red,
+        Priority::P2 => Color::Yellow,
+        Priority::P3 => Color::Blue,
+        Priority::NoPriority => Color::Gray,
+    }
+}
+
+fn convert_task_to_row(t: &Task, labels: &[Label]) -> Row<'static> {
+    let priority_color = priority_color(t.priority);
+
+    let checkbox = Span::from("☐").fg(priority_color);
+    let title = format_md(&t.content)
+        .lines
+        .into_iter()
+        .next()
+        .expect("title should have at least one line");
+
+    let mut labels: Vec<&Label> = t
+        .labels
+        .iter()
+        .map(|l| {
+            labels
+                .iter()
+                .find(|label| label.name == *l)
+                .expect("list of user labels should contain label from task")
+        })
+        .collect();
+    labels.sort_by_key(|label| label.order_key.as_ref());
+    let labels = labels.into_iter().enumerate().map(|(i, l)| {
+        let sep = if i < t.labels.len().saturating_sub(1) {
+            ", "
+        } else {
+            ""
+        };
+
+        Span::from(format!("@{}{sep}", l.name)).style(Style::default().fg(to_tui_color(&l.color)))
+    });
+
+    let mut first_cell = Line::from(vec![checkbox, Span::raw(" ")]);
+    first_cell.extend(title.spans);
+    first_cell.push_span(Span::raw(" "));
+    first_cell.extend(labels);
+
+    let due_cell = t.due.as_ref().map_or_else(Span::default, |d: &DueDate| {
+        let due = d
+            .to_datetime()
+            .expect("due should be a valid date")
+            .to_naive_date();
+
+        let (due, color) = to_natural_language_string(due);
+        Span::from(format!("◷ {due}")).fg(color)
+    });
+
+    let duration_cell = t.duration.map_or_else(Span::default, |d| {
+        let unit = match d.unit {
+            TaskDurationUnit::Minute => "m",
+            TaskDurationUnit::Day => "d",
+        };
+        let string = format!("⧗ {}{unit}", d.amount);
+
+        if let Some(color) = due_cell.style.fg {
+            Span::from(string).fg(color)
+        } else {
+            Span::from(string)
+        }
+    });
+
+    Row::new([
+        Cell::from(first_cell),
+        Cell::from(due_cell),
+        Cell::from(duration_cell),
+    ])
 }

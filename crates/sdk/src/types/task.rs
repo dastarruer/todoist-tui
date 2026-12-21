@@ -262,6 +262,16 @@ impl DueDateType {
         let naive = date.parse::<NaiveDateTime>()?;
         Ok(Self::FloatingDateTime(naive))
     }
+
+    /// Convert the due date to a chrono date type.
+    #[must_use]
+    pub fn to_naive_date(&self) -> NaiveDate {
+        match self {
+            Self::FullDay(d) => *d,
+            Self::FloatingDateTime(dt) => dt.date(),
+            Self::DateTimeTimezone(dt) => dt.with_timezone(&chrono::Local).date_naive(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord)]

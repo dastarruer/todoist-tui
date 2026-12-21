@@ -281,7 +281,7 @@ impl Sidebar {
 }
 
 impl Component for Sidebar {
-    fn draw(&self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) {
+    fn draw(&mut self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) {
         let selected = self.state.selected();
         let item_width = area.width.saturating_sub(2).into(); // remove 2 chars to take into account the borders
         let items: Vec<ListItem> = self

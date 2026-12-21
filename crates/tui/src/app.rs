@@ -142,7 +142,7 @@ impl App<'_> {
                 self.focus = Focus::TaskList;
             }
             Some(Action::OpenProject) => {
-                self.task_list.filter = match self
+                let filter = match self
                     .sidebar
                     .focused()
                     .expect("project should be highighted to open")
@@ -154,6 +154,7 @@ impl App<'_> {
                     SidebarItem::Today => Filter::Today,
                     SidebarItem::Divider => unreachable!(),
                 };
+                self.task_list.set_filter(filter);
 
                 let index = self
                     .sidebar
@@ -279,7 +280,7 @@ impl Component for App<'_> {
     }
 
     #[allow(clippy::indexing_slicing)]
-    fn draw(&self, frame: &mut Frame, area: Rect) {
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Percentage(95), Constraint::Max(10)])
@@ -299,7 +300,7 @@ impl Component for App<'_> {
         self.sidebar.draw(frame, sidebar_area);
         self.hints.draw(frame, bind_hints_area);
 
-        if let Some(popup) = self.popup.as_ref() {
+        if let Some(popup) = self.popup.as_mut() {
             popup.draw(frame, area);
         }
     }
