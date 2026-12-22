@@ -187,7 +187,7 @@ impl Row {
                 let node = tree.tree.get_data(*node).expect("project should exist");
                 let name = Span::styled(
                     node.project.name.clone(),
-                    Style::default().fg(to_tui_color(&node.project.color)),
+                    Style::default().fg(to_tui_color(node.project.color)),
                 );
 
                 let caret = match node.kind {
@@ -210,7 +210,7 @@ impl Row {
 
 #[derive(Debug)]
 pub struct Sidebar {
-    pub focused: bool,
+    focused: bool,
     /// All items, whether they are visible or not.
     tree: ProjectTree,
     state: ListState,
@@ -391,5 +391,9 @@ impl Focusable for Sidebar {
 
     fn unfocus(&mut self) {
         self.focused = false;
+    }
+
+    fn is_focused(&self) -> bool {
+        self.focused
     }
 }

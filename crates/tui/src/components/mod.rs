@@ -79,9 +79,10 @@ pub trait ScrollableList: Component {
 pub trait Focusable: Component {
     fn focus(&mut self);
     fn unfocus(&mut self);
+    fn is_focused(&self) -> bool;
 }
 
-pub fn to_tui_color(c: &TodoistColor) -> Color {
+pub fn to_tui_color(c: TodoistColor) -> Color {
     match c {
         TodoistColor::BerryRed => Color::Red,
         TodoistColor::Red | TodoistColor::Salmon | TodoistColor::Taupe => Color::LightRed,
@@ -97,7 +98,7 @@ pub fn to_tui_color(c: &TodoistColor) -> Color {
         TodoistColor::Lavender | TodoistColor::Magenta => Color::LightMagenta,
         TodoistColor::Charcoal => Color::DarkGray,
         TodoistColor::Grey => Color::Gray,
-        &_ => unreachable!(),
+        _ => unreachable!(),
     }
 }
 

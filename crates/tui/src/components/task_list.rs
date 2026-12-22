@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use chrono::{Datelike, Local, NaiveDate};
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, TextMergeStream};
 use ratatui::{
     Frame,
@@ -18,7 +18,7 @@ use todoist_sdk::types::{
 
 use crate::{
     action::Action,
-    components::{Component, Focusable, KeyHint, ScrollableList, to_tui_color},
+    components::{Component, Focusable, KeyHint, ScrollStep, ScrollableList, to_tui_color},
 };
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
@@ -39,19 +39,19 @@ impl Filter {
 
 #[derive(Debug, Clone)]
 pub struct TaskList {
-    pub focused: bool,
     pub tasks: Vec<Task>,
     filter: Filter,
     labels: Vec<Label>,
     state: HashMap<Filter, TableState>,
-    details: TaskDetails,
+    focused: bool,
+    info_pane: Option<TaskInfo>,
 }
 
 impl TaskList {
     pub fn new(tasks: Vec<Task>, filter: Filter, labels: Vec<Label>) -> Self {
         let state = HashMap::new();
         let focused = true;
-        let details = TaskDetails::new(tasks.first().cloned());
+        let info_pane = tasks.first().map(|t| TaskInfo::new(t.clone()));
 
         let mut list = Self {
             focused,
@@ -59,7 +59,7 @@ impl TaskList {
             filter: filter.clone(),
             labels,
             state,
-            details,
+            info_pane,
         };
 
         list.set_filter(filter);
@@ -119,18 +119,39 @@ impl Component for TaskList {
         .highlight_symbol("> ")
         .row_highlight_style(highlight);
 
-        if self.focused && self.selected().is_some() {
+        let is_focused = self.focused;
+        if let Some(info_pane) = self.info_pane.as_mut()
+            && is_focused
+        {
+            info_pane.draw(frame, details_area);
             frame.render_stateful_widget(table, list_area, self.state());
-            self.details.draw(frame, details_area);
         } else {
             frame.render_stateful_widget(table, area, self.state());
         }
     }
 
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
+        if let Some(info_pane) = self.info_pane.as_mut()
+            && info_pane.is_focused()
+        {
+            match info_pane.handle_key(event) {
+                Some(Action::FocusTaskList) => info_pane.unfocus(),
+                Some(action) => return Some(action),
+                None => {}
+            }
+            return None;
+        }
+
         match event.code {
             KeyCode::Char('k') => {
                 self.scroll_up();
+                None
+            }
+            KeyCode::Char('d') if event.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.info_pane
+                    .as_mut()
+                    .expect("info pane should exist")
+                    .focus();
                 None
             }
             KeyCode::Char('j') => {
@@ -146,7 +167,11 @@ impl Component for TaskList {
     }
 
     fn keybinds(&self) -> Vec<KeyHint> {
-        let mut binds = vec![KeyHint::new("j/k", "move"), KeyHint::new("a", "add")];
+        let mut binds = vec![
+            KeyHint::new("j/k", "move"),
+            KeyHint::new("a", "add"),
+            KeyHint::new("ctrl+d", "view details"),
+        ];
         if self.focused_task().is_some() {
             binds.push(KeyHint::new("e", "edit"));
         }
@@ -171,36 +196,44 @@ impl ScrollableList for TaskList {
             .get_mut(&self.filter)
             .expect("at least one list should be visible at all times")
             .select(index);
-        self.details.task = Some(
-            self.tasks
-                .get(
-                    self.selected()
-                        .expect("at least something should be selected"),
-                )
-                .expect("task should exist")
-                .clone(),
-        );
+        let selected = self
+            .tasks
+            .get(
+                self.selected()
+                    .expect("at least something should be selected"),
+            )
+            .expect("task should exist");
+
+        if let Some(info_pane) = self.info_pane.as_mut() {
+            info_pane.display_task(selected.clone());
+        }
     }
 }
 
 impl Focusable for TaskList {
     fn focus(&mut self) {
+        self.info_pane = self.focused_task().map(|t| TaskInfo::new(t.clone()));
         self.focused = true;
     }
 
     fn unfocus(&mut self) {
+        self.info_pane = None;
         self.focused = false;
+    }
+
+    fn is_focused(&self) -> bool {
+        self.focused
     }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum DetailsTab {
+enum InfoTab {
     #[default]
     Description,
     Comments,
 }
 
-impl DetailsTab {
+impl InfoTab {
     const fn toggle(&mut self) {
         *self = match self {
             Self::Description => Self::Comments,
@@ -216,35 +249,56 @@ impl DetailsTab {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-struct TaskDetails {
-    task: Option<Task>,
-    tab: DetailsTab,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum FocusedArea {
+    Details(TableState),
+    DescComments,
 }
 
-impl TaskDetails {
-    fn new(task: Option<Task>) -> Self {
-        Self {
-            task,
+#[derive(Debug, Clone, Default)]
+struct TaskInfo {
+    task: Task,
+    tab: InfoTab,
+    state: HashMap<Task, FocusedArea>,
+    focused: bool,
+}
+
+impl TaskInfo {
+    fn new(task: Task) -> Self {
+        let mut task_info = Self {
+            task: task.clone(),
             ..Default::default()
+        };
+        task_info.display_task(task);
+
+        task_info
+    }
+
+    fn detail_state(&mut self) -> Option<&mut TableState> {
+        match self.state.get_mut(&self.task)? {
+            FocusedArea::Details(state) => Some(state),
+            FocusedArea::DescComments => None,
         }
+    }
+
+    fn display_task(&mut self, task: Task) {
+        self.task = task.clone();
+        self.state.entry(task).or_insert_with(|| {
+            FocusedArea::Details(TableState::default().with_selected_cell(Some((0, 1))))
+        }); // only highlight the righthand cells with values in them
     }
 }
 
-impl Component for TaskDetails {
+impl Component for TaskInfo {
     fn draw(&mut self, frame: &mut Frame, area: Rect) {
-        let task = self
-            .task
-            .as_ref()
-            .expect("task to display details of should be provided");
-
         // TODO: Show the actual names of these
-        let project = Span::from(&*task.project_id);
-        let section = task
+        let project = Span::from(self.task.project_id.to_string());
+        let section = self
+            .task
             .section_id
             .as_ref()
-            .map_or_else(Span::default, |i| Span::from(&**i));
-        let due = task.due.as_ref().map_or_else(Span::default, |d| {
+            .map_or_else(Span::default, |i| Span::from(i.to_string()));
+        let due = self.task.due.as_ref().map_or_else(Span::default, |d| {
             let (string, color) = to_natural_language_string(
                 d.to_datetime()
                     .expect("due should be a valid date")
@@ -252,17 +306,18 @@ impl Component for TaskDetails {
             );
             Span::from(string).fg(color)
         });
-        let priority = match task.priority {
+        let priority = match self.task.priority {
             Priority::P1 => "P1",
             Priority::P2 => "P2",
             Priority::P3 => "P3",
             Priority::NoPriority => "P4",
         };
-        let priority = Span::from(priority).fg(priority_color(task.priority));
+        let priority = Span::from(priority).fg(priority_color(self.task.priority));
 
         // TODO: Apply configured label colors as well
         let labels = Line::from(
-            task.labels
+            self.task
+                .labels
                 .iter()
                 .map(|name| Span::from(name.clone()))
                 .collect::<Vec<Span<'static>>>(),
@@ -296,7 +351,7 @@ impl Component for TaskDetails {
         ])
         .areas(details_area);
 
-        let title = Paragraph::new(format_md(&task.content).add_modifier(Modifier::BOLD))
+        let title = Paragraph::new(format_md(&self.task.content).add_modifier(Modifier::BOLD))
             .wrap(Wrap { trim: false });
         frame.render_widget(title, title_area);
 
@@ -310,11 +365,16 @@ impl Component for TaskDetails {
         frame.render_widget(tabs, tabs_area);
 
         match self.tab {
-            DetailsTab::Description => {
-                let desc = Paragraph::new(format_md(&task.description)).wrap(Wrap { trim: false });
+            InfoTab::Description => {
+                let mut desc =
+                    Paragraph::new(format_md(&self.task.description)).wrap(Wrap { trim: false });
+                if self.detail_state().is_none() {
+                    desc = desc.style(Style::default().bg(Color::DarkGray));
+                }
+
                 frame.render_widget(desc, content_area);
             }
-            DetailsTab::Comments => {
+            InfoTab::Comments => {
                 // comment support is not part of the sdk as of now
                 todo!()
             }
@@ -323,16 +383,72 @@ impl Component for TaskDetails {
         let table = Table::new(
             detail_rows,
             [Constraint::Percentage(50), Constraint::Percentage(50)],
-        );
-        frame.render_widget(table, details_area);
+        )
+        .cell_highlight_style(Style::default().bg(Color::DarkGray));
+
+        let mut unfocused = TableState::default();
+        let state = if self.is_focused() {
+            self.detail_state().unwrap_or(&mut unfocused)
+        } else {
+            &mut unfocused
+        };
+
+        frame.render_stateful_widget(table, details_area, state);
     }
 
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
-        None
+        match event.code {
+            KeyCode::Char('j') => {
+                self.scroll_down();
+                None
+            }
+            KeyCode::Char('k') => {
+                self.scroll_up();
+                None
+            }
+            KeyCode::Char('d') if event.modifiers.contains(KeyModifiers::CONTROL) => {
+                Some(Action::FocusTaskList)
+            }
+            _ => None,
+        }
     }
 
     fn keybinds(&self) -> Vec<KeyHint> {
         Vec::new()
+    }
+}
+
+impl ScrollableList for TaskInfo {
+    fn item_count(&self) -> usize {
+        // hardcoded because why bother
+        5
+    }
+
+    fn selected(&self) -> Option<usize> {
+        match self.state.get(&self.task)? {
+            FocusedArea::Details(state) => state.selected(),
+            FocusedArea::DescComments => None,
+        }
+    }
+
+    fn select(&mut self, index: Option<usize>) {
+        self.detail_state()
+            .expect("task should have scroll state")
+            .select(index);
+    }
+}
+
+impl Focusable for TaskInfo {
+    fn focus(&mut self) {
+        self.focused = true;
+    }
+
+    fn unfocus(&mut self) {
+        self.focused = false;
+    }
+
+    fn is_focused(&self) -> bool {
+        self.focused
     }
 }
 
@@ -527,7 +643,7 @@ fn convert_task_to_row(t: &Task, labels: &[Label]) -> Row<'static> {
             ""
         };
 
-        Span::from(format!("@{}{sep}", l.name)).style(Style::default().fg(to_tui_color(&l.color)))
+        Span::from(format!("@{}{sep}", l.name)).style(Style::default().fg(to_tui_color(l.color)))
     });
 
     let mut first_cell = Line::from(vec![checkbox, Span::raw(" ")]);
