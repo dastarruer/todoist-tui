@@ -436,6 +436,50 @@ impl ScrollableList for TaskInfo {
             .expect("task should have scroll state")
             .select(index);
     }
+
+    fn scroll_up(&mut self) {
+        let len = self.item_count();
+        if len == 0 {
+            return;
+        }
+
+        let i = self.step(self.selected(), ScrollStep::Backward, len);
+
+        if i == len.saturating_sub(1) {
+            self.state
+                .insert(self.task.clone(), FocusedArea::DescComments);
+        } else if self.state.get(&self.task) == Some(&FocusedArea::DescComments) {
+            self.state.insert(
+                self.task.clone(),
+                FocusedArea::Details(
+                    TableState::default().with_selected_cell(Some((len.saturating_sub(1), 1))),
+                ),
+            );
+        } else {
+            self.select(Some(i));
+        }
+    }
+
+    fn scroll_down(&mut self) {
+        let len = self.item_count();
+        if len == 0 {
+            return;
+        }
+
+        let i = self.step(self.selected(), ScrollStep::Forward, len);
+
+        if i == len.saturating_sub(1) {
+            self.state
+                .insert(self.task.clone(), FocusedArea::DescComments);
+        } else if self.state.get(&self.task) == Some(&FocusedArea::DescComments) {
+            self.state.insert(
+                self.task.clone(),
+                FocusedArea::Details(TableState::default().with_selected_cell(Some((0, 1)))),
+            );
+        } else {
+            self.select(Some(i));
+        }
+    }
 }
 
 impl Focusable for TaskInfo {
