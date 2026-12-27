@@ -4,6 +4,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_aux::prelude::*;
 use serde_repr::{Deserialize_repr, Serialize_repr};
 
+use crate::types::Id;
+
 #[derive(Deserialize, Serialize, Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct User {
@@ -44,7 +46,7 @@ pub struct User {
     /// The ID of the user's avatar.
     pub image_id: String,
     /// The ID of the user's Inbox project.
-    pub inbox_project_id: String,
+    pub inbox_project_id: Id,
     /// Whether the user has an active Todoist Pro subscription.
     pub is_premium: bool,
     /// The UTC timestamp when the user joined Todoist.

@@ -37,28 +37,33 @@ impl Filter {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct TaskList {
-    pub tasks: Vec<Task>,
-    filter: Filter,
-    labels: Vec<Label>,
-    state: HashMap<Filter, TableState>,
-    focused: bool,
-    info_pane: Option<TaskInfo>,
+pub struct TaskListProps<'a> {
+    pub tasks: &'a [Task],
+    pub labels: &'a [Label],
 }
 
-impl TaskList {
-    pub fn new(tasks: Vec<Task>, filter: Filter, labels: Vec<Label>) -> Self {
+#[derive(Debug, Clone)]
+pub struct TaskList<'a> {
+    pub focused_task: Option<&'a Task>,
+    filter: Filter,
+    state: HashMap<Filter, TableState>,
+    focused: bool,
+    num_visible_tasks: usize,
+    info_pane: TaskInfo,
+}
+
+impl<'a> TaskList<'a> {
+    pub fn new(filter: Filter) -> Self {
         let state = HashMap::new();
         let focused = true;
-        let info_pane = tasks.first().map(|t| TaskInfo::new(t.clone()));
+        let info_pane = TaskInfo::default();
 
         let mut list = Self {
             focused,
-            tasks,
             filter: filter.clone(),
-            labels,
             state,
+            focused_task: None,
+            num_visible_tasks: 0,
             info_pane,
         };
 
@@ -73,15 +78,8 @@ impl TaskList {
         self.filter = filter;
     }
 
-    pub fn focused_task(&self) -> Option<&Task> {
-        self.visible_tasks().get(self.selected()?).copied()
-    }
-
-    fn visible_tasks(&self) -> Vec<&Task> {
-        self.tasks
-            .iter()
-            .filter(|t| self.filter.matches(t))
-            .collect()
+    fn visible_tasks(&self, tasks: &'a [Task]) -> Vec<&'a Task> {
+        tasks.iter().filter(|t| self.filter.matches(t)).collect()
     }
 
     fn state(&mut self) -> &mut TableState {
@@ -91,15 +89,18 @@ impl TaskList {
     }
 }
 
-impl Component for TaskList {
-    fn draw(&mut self, frame: &mut Frame, area: Rect) {
+impl Component for TaskList<'_> {
+    type Props<'a> = TaskListProps<'a>;
+
+    fn draw(&mut self, frame: &mut Frame, area: Rect, extra: Self::Props<'_>) {
         let [list_area, details_area] =
             Layout::vertical([Constraint::Percentage(60), Constraint::Fill(1)]).areas(area);
 
         let rows = self
-            .visible_tasks()
+            .visible_tasks(extra.tasks)
             .into_iter()
-            .map(|t| convert_task_to_row(t, &self.labels));
+            .map(|t| convert_task_to_row(t, extra.labels));
+        self.num_visible_tasks = rows.len();
 
         let highlight = if self.focused {
             Style::new().bg(Color::DarkGray)
@@ -119,11 +120,14 @@ impl Component for TaskList {
         .highlight_symbol("> ")
         .row_highlight_style(highlight);
 
-        let is_focused = self.focused;
-        if let Some(info_pane) = self.info_pane.as_mut()
-            && is_focused
+        if let Some(selected) = self.selected()
+            && self.focused
         {
-            info_pane.draw(frame, details_area);
+            let props = TaskInfoProps {
+                selected_task: extra.tasks.get(selected).expect("task should exist"),
+                labels: extra.labels,
+            };
+            self.info_pane.draw(frame, details_area, props);
             frame.render_stateful_widget(table, list_area, self.state());
         } else {
             frame.render_stateful_widget(table, area, self.state());
@@ -131,11 +135,9 @@ impl Component for TaskList {
     }
 
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
-        if let Some(info_pane) = self.info_pane.as_mut()
-            && info_pane.is_focused()
-        {
-            match info_pane.handle_key(event) {
-                Some(Action::FocusTaskList) => info_pane.unfocus(),
+        if self.info_pane.is_focused() {
+            match self.info_pane.handle_key(event) {
+                Some(Action::FocusTaskList) => self.info_pane.unfocus(),
                 Some(action) => return Some(action),
                 None => {}
             }
@@ -148,20 +150,14 @@ impl Component for TaskList {
                 None
             }
             KeyCode::Char('d') if event.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.info_pane
-                    .as_mut()
-                    .expect("info pane should exist")
-                    .focus();
+                self.info_pane.focus();
                 None
             }
             KeyCode::Char('j') => {
                 self.scroll_down();
                 None
             }
-            KeyCode::Char('e') => Some(Action::OpenEditTaskPopup),
             KeyCode::Char('h') => Some(Action::FocusSidebar),
-            KeyCode::Char('a') => Some(Action::OpenAddTaskPopup),
-            KeyCode::Enter => Some(Action::CompleteTask),
             _ => None,
         }
     }
@@ -172,16 +168,16 @@ impl Component for TaskList {
             KeyHint::new("a", "add"),
             KeyHint::new("ctrl+d", "view details"),
         ];
-        if self.focused_task().is_some() {
+        if self.focused_task.is_some() {
             binds.push(KeyHint::new("e", "edit"));
         }
         binds
     }
 }
 
-impl ScrollableList for TaskList {
+impl ScrollableList for TaskList<'_> {
     fn item_count(&self) -> usize {
-        self.visible_tasks().len()
+        self.num_visible_tasks
     }
 
     fn selected(&self) -> Option<usize> {
@@ -196,28 +192,15 @@ impl ScrollableList for TaskList {
             .get_mut(&self.filter)
             .expect("at least one list should be visible at all times")
             .select(index);
-        let selected = self
-            .tasks
-            .get(
-                self.selected()
-                    .expect("at least something should be selected"),
-            )
-            .expect("task should exist");
-
-        if let Some(info_pane) = self.info_pane.as_mut() {
-            info_pane.display_task(selected.clone());
-        }
     }
 }
 
-impl Focusable for TaskList {
+impl Focusable for TaskList<'_> {
     fn focus(&mut self) {
-        self.info_pane = self.focused_task().map(|t| TaskInfo::new(t.clone()));
         self.focused = true;
     }
 
     fn unfocus(&mut self) {
-        self.info_pane = None;
         self.focused = false;
     }
 
@@ -255,68 +238,72 @@ enum FocusedArea {
     DescComments,
 }
 
+struct TaskInfoProps<'a> {
+    selected_task: &'a Task,
+    labels: &'a [Label],
+}
+
 #[derive(Debug, Clone, Default)]
 struct TaskInfo {
-    task: Task,
     tab: InfoTab,
-    state: HashMap<Task, FocusedArea>,
+    selected_id: Id,
+    state: HashMap<Id, FocusedArea>,
     focused: bool,
 }
 
 impl TaskInfo {
-    fn new(task: Task) -> Self {
-        let mut task_info = Self {
-            task: task.clone(),
-            ..Default::default()
-        };
-        task_info.display_task(task);
-
-        task_info
-    }
-
     fn detail_state(&mut self) -> Option<&mut TableState> {
-        match self.state.get_mut(&self.task)? {
+        match self.state.get_mut(&self.selected_id)? {
             FocusedArea::Details(state) => Some(state),
             FocusedArea::DescComments => None,
         }
     }
 
-    fn display_task(&mut self, task: Task) {
-        self.task = task.clone();
-        self.state.entry(task).or_insert_with(|| {
+    fn display_task(&mut self, task_id: Id) {
+        self.selected_id = task_id.clone();
+        self.state.entry(task_id).or_insert_with(|| {
             FocusedArea::Details(TableState::default().with_selected_cell(Some((0, 1))))
         }); // only highlight the righthand cells with values in them
     }
 }
 
 impl Component for TaskInfo {
-    fn draw(&mut self, frame: &mut Frame, area: Rect) {
+    type Props<'a> = TaskInfoProps<'a>;
+
+    fn draw(&mut self, frame: &mut Frame, area: Rect, extra: Self::Props<'_>) {
+        self.display_task(extra.selected_task.id.clone());
+
         // TODO: Show the actual names of these
-        let project = Span::from(self.task.project_id.to_string());
-        let section = self
-            .task
+        let project = Span::from(extra.selected_task.project_id.to_string());
+        let section = extra
+            .selected_task
             .section_id
             .as_ref()
             .map_or_else(Span::default, |i| Span::from(i.to_string()));
-        let due = self.task.due.as_ref().map_or_else(Span::default, |d| {
-            let (string, color) = to_natural_language_string(
-                d.to_datetime()
-                    .expect("due should be a valid date")
-                    .to_naive_date(),
-            );
-            Span::from(string).fg(color)
-        });
-        let priority = match self.task.priority {
+        let due = extra
+            .selected_task
+            .due
+            .as_ref()
+            .map_or_else(Span::default, |d| {
+                let (string, color) = to_natural_language_string(
+                    d.to_datetime()
+                        .expect("due should be a valid date")
+                        .to_naive_date(),
+                );
+                Span::from(string).fg(color)
+            });
+        let priority = match extra.selected_task.priority {
             Priority::P1 => "P1",
             Priority::P2 => "P2",
             Priority::P3 => "P3",
             Priority::NoPriority => "P4",
         };
-        let priority = Span::from(priority).fg(priority_color(self.task.priority));
+        let priority = Span::from(priority).fg(priority_color(extra.selected_task.priority));
 
         // TODO: Apply configured label colors as well
         let labels = Line::from(
-            self.task
+            extra
+                .selected_task
                 .labels
                 .iter()
                 .map(|name| Span::from(name.clone()))
@@ -351,8 +338,9 @@ impl Component for TaskInfo {
         ])
         .areas(details_area);
 
-        let title = Paragraph::new(format_md(&self.task.content).add_modifier(Modifier::BOLD))
-            .wrap(Wrap { trim: false });
+        let title =
+            Paragraph::new(format_md(&extra.selected_task.content).add_modifier(Modifier::BOLD))
+                .wrap(Wrap { trim: false });
         frame.render_widget(title, title_area);
 
         let [tabs_area, content_area] =
@@ -366,8 +354,8 @@ impl Component for TaskInfo {
 
         match self.tab {
             InfoTab::Description => {
-                let mut desc =
-                    Paragraph::new(format_md(&self.task.description)).wrap(Wrap { trim: false });
+                let mut desc = Paragraph::new(format_md(&extra.selected_task.description))
+                    .wrap(Wrap { trim: false });
                 if self.detail_state().is_none() {
                     desc = desc.style(Style::default().bg(Color::DarkGray));
                 }
@@ -425,7 +413,7 @@ impl ScrollableList for TaskInfo {
     }
 
     fn selected(&self) -> Option<usize> {
-        match self.state.get(&self.task)? {
+        match self.state.get(&self.selected_id)? {
             FocusedArea::Details(state) => state.selected(),
             FocusedArea::DescComments => None,
         }
@@ -447,10 +435,10 @@ impl ScrollableList for TaskInfo {
 
         if i == len.saturating_sub(1) {
             self.state
-                .insert(self.task.clone(), FocusedArea::DescComments);
-        } else if self.state.get(&self.task) == Some(&FocusedArea::DescComments) {
+                .insert(self.selected_id.clone(), FocusedArea::DescComments);
+        } else if self.state.get(&self.selected_id) == Some(&FocusedArea::DescComments) {
             self.state.insert(
-                self.task.clone(),
+                self.selected_id.clone(),
                 FocusedArea::Details(
                     TableState::default().with_selected_cell(Some((len.saturating_sub(1), 1))),
                 ),
@@ -470,10 +458,10 @@ impl ScrollableList for TaskInfo {
 
         if i == len.saturating_sub(1) {
             self.state
-                .insert(self.task.clone(), FocusedArea::DescComments);
-        } else if self.state.get(&self.task) == Some(&FocusedArea::DescComments) {
+                .insert(self.selected_id.clone(), FocusedArea::DescComments);
+        } else if self.state.get(&self.selected_id) == Some(&FocusedArea::DescComments) {
             self.state.insert(
-                self.task.clone(),
+                self.selected_id.clone(),
                 FocusedArea::Details(TableState::default().with_selected_cell(Some((0, 1)))),
             );
         } else {

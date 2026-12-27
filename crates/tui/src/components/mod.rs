@@ -5,7 +5,6 @@ use todoist_sdk::types::Color as TodoistColor;
 use crate::action::Action;
 
 pub mod keybind_hints;
-pub mod popup;
 pub mod sidebar;
 pub mod task_list;
 
@@ -22,9 +21,11 @@ impl KeyHint {
 }
 
 pub trait Component {
+    type Props<'a>;
+
     /// Either internally updates the component or returns an `Action` to be performed in an external piece of code.
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action>;
-    fn draw(&mut self, frame: &mut Frame, area: Rect);
+    fn draw(&mut self, frame: &mut Frame, area: Rect, extra: Self::Props<'_>);
     /// Exposes the keybinds that each component displays in the
     /// `keybind_hints` component.
     fn keybinds(&self) -> Vec<KeyHint>;
@@ -133,7 +134,8 @@ mod tests {
 
     #[allow(unused_variables)]
     impl Component for TestList {
-        fn draw(&mut self, frame: &mut Frame, area: Rect) {}
+        type Props<'a> = ();
+        fn draw(&mut self, frame: &mut Frame, area: Rect, extra: Self::Props<'_>) {}
         fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
             None
         }
