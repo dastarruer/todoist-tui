@@ -17,7 +17,7 @@ use crate::components::Component;
 async fn main() -> color_eyre::Result<()> {
     let (app, _logger) = bootstrap_app().await?;
     let mut terminal = ratatui::init();
-    run_app(&mut terminal, app).await?;
+    run_app(&mut terminal, app)?;
     ratatui::restore();
 
     Ok(())
@@ -53,14 +53,14 @@ async fn bootstrap_app() -> color_eyre::Result<(App<'static>, LoggerHandle)> {
     Ok((App::new(client).await?, logger))
 }
 
-async fn run_app(
+fn run_app(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     mut app: App<'static>,
 ) -> color_eyre::Result<bool> {
     while !app.should_quit {
-        terminal.draw(|f| app.draw(f, f.area()))?;
+        terminal.draw(|f| app.draw(f, f.area(), ()))?;
         if let Event::Key(event) = event::read()? {
-            app.tick(event).await?;
+            app.tick(event);
         }
     }
     Ok(true)

@@ -1,10 +1,10 @@
 use crossterm::event::KeyEvent;
-use ratatui::{Frame, layout::Rect, widgets::ListState};
+use ratatui::{Frame, layout::Rect, style::Color};
+use todoist_sdk::types::Color as TodoistColor;
 
 use crate::action::Action;
 
 pub mod keybind_hints;
-pub mod popup;
 pub mod sidebar;
 pub mod task_list;
 
@@ -21,9 +21,11 @@ impl KeyHint {
 }
 
 pub trait Component {
+    type Props<'a>;
+
     /// Either internally updates the component or returns an `Action` to be performed in an external piece of code.
     fn handle_key(&mut self, event: KeyEvent) -> Option<Action>;
-    fn draw(&self, frame: &mut Frame, area: Rect);
+    fn draw(&mut self, frame: &mut Frame, area: Rect, extra: Self::Props<'_>);
     /// Exposes the keybinds that each component displays in the
     /// `keybind_hints` component.
     fn keybinds(&self) -> Vec<KeyHint>;
@@ -36,7 +38,8 @@ pub enum ScrollStep {
 
 pub trait ScrollableList: Component {
     fn item_count(&self) -> usize;
-    fn list_state(&mut self) -> &mut ListState;
+    fn selected(&self) -> Option<usize>;
+    fn select(&mut self, index: Option<usize>);
 
     fn scroll_up(&mut self) {
         let len = self.item_count();
@@ -44,9 +47,8 @@ pub trait ScrollableList: Component {
             return;
         }
 
-        let selected = self.list_state().selected();
-        let i = self.step(selected, ScrollStep::Backward, len);
-        self.list_state().select(Some(i));
+        let i = self.step(self.selected(), ScrollStep::Backward, len);
+        self.select(Some(i));
     }
 
     fn scroll_down(&mut self) {
@@ -55,27 +57,22 @@ pub trait ScrollableList: Component {
             return;
         }
 
-        let selected = self.list_state().selected();
-        let i = self.step(selected, ScrollStep::Forward, len);
-        self.list_state().select(Some(i));
+        let i = self.step(self.selected(), ScrollStep::Forward, len);
+        self.select(Some(i));
     }
 
     fn step(&self, from: Option<usize>, step: ScrollStep, len: usize) -> usize {
         match step {
-            ScrollStep::Forward => {
-                match from {
-                    Some(i) if i.saturating_add(1) >= len => 0, // wrap to top
-                    Some(i) => i.saturating_add(1),
-                    None => 0,
-                }
-            }
-            ScrollStep::Backward => {
-                match from {
-                    Some(0) => len.saturating_sub(1), // wrap to bottom
-                    Some(i) => i.saturating_sub(1),
-                    None => 0,
-                }
-            }
+            ScrollStep::Forward => match from {
+                Some(i) if i.saturating_add(1) >= len => 0, // wrap to top
+                Some(i) => i.saturating_add(1),
+                None => 0,
+            },
+            ScrollStep::Backward => match from {
+                Some(0) => len.saturating_sub(1), // wrap to bottom
+                Some(i) => i.saturating_sub(1),
+                None => 0,
+            },
         }
     }
 }
@@ -83,10 +80,32 @@ pub trait ScrollableList: Component {
 pub trait Focusable: Component {
     fn focus(&mut self);
     fn unfocus(&mut self);
+    fn is_focused(&self) -> bool;
+}
+
+pub fn to_tui_color(c: TodoistColor) -> Color {
+    match c {
+        TodoistColor::BerryRed => Color::Red,
+        TodoistColor::Red | TodoistColor::Salmon | TodoistColor::Taupe => Color::LightRed,
+        TodoistColor::Orange => Color::LightYellow,
+        TodoistColor::Yellow => Color::Yellow,
+        TodoistColor::OliveGreen | TodoistColor::Green => Color::Green,
+        TodoistColor::LimeGreen => Color::LightGreen,
+        TodoistColor::MintGreen => Color::LightCyan,
+        TodoistColor::Teal => Color::Cyan,
+        TodoistColor::SkyBlue | TodoistColor::LightBlue => Color::LightBlue,
+        TodoistColor::Blue => Color::Blue,
+        TodoistColor::Grape | TodoistColor::Violet => Color::Magenta,
+        TodoistColor::Lavender | TodoistColor::Magenta => Color::LightMagenta,
+        TodoistColor::Charcoal => Color::DarkGray,
+        TodoistColor::Grey => Color::Gray,
+        _ => unreachable!(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use ratatui::widgets::ListState;
     use todoist_sdk::types::task::Task;
 
     use super::*;
@@ -115,7 +134,8 @@ mod tests {
 
     #[allow(unused_variables)]
     impl Component for TestList {
-        fn draw(&self, frame: &mut Frame, area: Rect) {}
+        type Props<'a> = ();
+        fn draw(&mut self, frame: &mut Frame, area: Rect, extra: Self::Props<'_>) {}
         fn handle_key(&mut self, event: KeyEvent) -> Option<Action> {
             None
         }
@@ -129,8 +149,12 @@ mod tests {
             self.items.len()
         }
 
-        fn list_state(&mut self) -> &mut ListState {
-            &mut self.state
+        fn selected(&self) -> Option<usize> {
+            self.state.selected()
+        }
+
+        fn select(&mut self, index: Option<usize>) {
+            self.state.select(index);
         }
     }
 

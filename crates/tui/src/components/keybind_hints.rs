@@ -23,16 +23,6 @@ impl KeybindHints {
         self.hints = hints;
     }
 
-    /// Show keybind hints.
-    pub const fn hide(&mut self) {
-        self.hidden = true;
-    }
-
-    /// Show keybind hints.
-    pub const fn show(&mut self) {
-        self.hidden = false;
-    }
-
     /// Return all keybind hints as a `Vec<Span>` to be used in ratatui
     /// components.
     fn spans(&self) -> Vec<Span<'_>> {
@@ -53,7 +43,14 @@ impl KeybindHints {
 }
 
 impl Component for KeybindHints {
-    fn draw(&self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) {
+    type Props<'a> = ();
+
+    fn draw(
+        &mut self,
+        frame: &mut ratatui::prelude::Frame,
+        area: ratatui::prelude::Rect,
+        #[allow(unused_variables)] extra: Self::Props<'_>,
+    ) {
         if self.hidden {
             return;
         }

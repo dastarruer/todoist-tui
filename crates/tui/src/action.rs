@@ -1,13 +1,9 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use crate::components::sidebar::SidebarItem;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Quit,
-    OpenAddTaskPopup,
-    ClosePopup,
-    OpenEditTaskPopup,
-    CompleteEditTask,
-    CompleteTask,
-    AddTask,
     FocusSidebar,
     FocusTaskList,
-    OpenProject,
+    OpenProject(SidebarItem),
 }
